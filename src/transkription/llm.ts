@@ -1,7 +1,13 @@
 import type { Generate, Msg } from "./modes.ts";
 import type { LoadProgress } from "./asr.ts";
 
-export const LLM_ID = "onnx-community/Qwen2.5-1.5B-Instruct";
+export type LlmModel = { id: string; label: string; mb: number };
+/** q4f16 weights plus tokenizer, sizes as listed on Hugging Face. */
+export const LLM_MODELS: LlmModel[] = [
+  { id: "onnx-community/Qwen2.5-0.5B-Instruct", label: "Klein & schnell – Qwen2.5 0.5B", mb: 490 },
+  { id: "onnx-community/Qwen2.5-1.5B-Instruct", label: "Bessere Qualität – Qwen2.5 1.5B", mb: 1222 },
+];
+export const DEFAULT_LLM = LLM_MODELS[0];
 
 type Pending = { resolve(text: string): void; reject(error: Error): void; onToken?: (chunk: string) => void };
 
@@ -11,13 +17,17 @@ export class LlmClient {
   private pending = new Map<number, Pending>();
   private nextId = 1;
   private loading: Promise<void> | null = null;
+  private abortLoad: (() => void) | null = null;
+  modelId = "";
 
   get loaded(): boolean {
     return this.worker !== null && this.loading === null;
   }
 
-  load(onProgress: (p: LoadProgress) => void): Promise<void> {
-    if (this.worker) return this.loading ?? Promise.resolve();
+  load(modelId: string, onProgress: (p: LoadProgress) => void): Promise<void> {
+    if (this.worker && this.modelId === modelId) return this.loading ?? Promise.resolve();
+    if (this.worker) this.unload();
+    this.modelId = modelId;
     const worker = new Worker(new URL("./llm.worker.ts", import.meta.url), { type: "module" });
     this.worker = worker;
     this.loading = new Promise<void>((resolve, reject) => {
@@ -29,6 +39,7 @@ export class LlmClient {
         this.loading = null;
         reject(error);
       };
+      this.abortLoad = () => failAll(new DOMException("Abgebrochen", "AbortError") as unknown as Error);
       worker.onerror = (event) => failAll(new Error(event.message || "Der Sprachmodell-Worker ist abgestürzt."));
       worker.onmessage = (event: MessageEvent) => {
         const data = event.data as
@@ -40,6 +51,7 @@ export class LlmClient {
         if (data.type === "progress") onProgress(data);
         else if (data.type === "ready") {
           this.loading = null;
+          this.abortLoad = null;
           resolve();
         } else if (data.type === "token") this.pending.get(data.id)?.onToken?.(data.chunk);
         else if (data.type === "result") {
@@ -55,7 +67,7 @@ export class LlmClient {
           }
         }
       };
-      worker.postMessage({ type: "load", modelId: LLM_ID });
+      worker.postMessage({ type: "load", modelId });
     });
     return this.loading;
   }
@@ -79,7 +91,13 @@ export class LlmClient {
       });
   }
 
+  /** Stops a running download. The load promise rejects with an AbortError. */
+  cancelLoad(): void {
+    this.abortLoad?.();
+  }
+
   unload(): void {
+    this.abortLoad?.();
     this.worker?.postMessage({ type: "unload" });
     this.worker?.terminate();
     this.worker = null;

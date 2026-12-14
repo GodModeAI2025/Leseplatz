@@ -70,6 +70,8 @@ Unter `/Leseplatz/transkription/` liegt eine Spracherkennung, die komplett im Br
 - Export: TXT, SRT, VTT, JSON, Markdown.
 - Schreibstile aus `modes.json` laufen nur mit WebGPU (Qwen2.5 1.5B). Ohne WebGPU gibt es nur "Original".
 - Live-Modus: Sprechpausen schneiden Abschnitte. Bei Dauersprechen erscheint alle neun Sekunden ein graues Zwischenergebnis. Sehr leise Abschnitte und typische Stille-Sätze („Untertitel …“, „Thanks for watching“) werden verworfen.
+- Aufnahme zeigt den Text sofort: grauer Zwischentext (WebGPU alle 3 s, CPU nach jedem fertigen Lauf), endgültige Abschnitte ersetzen ihn. Optional wird nach dem Stopp automatisch kopiert (Einstellungen auf der Seite).
+- Das Sprachmodell für Schreibstile (Qwen2.5 0.5B oder 1.5B) wird erst nach Zustimmung auf der Seite geladen. Es gibt keine Browser-Dialoge mehr.
 - Das Transkript bleibt nach einem Reload erhalten (IndexedDB, ohne Audio). „Transkript leeren“ löscht es.
 - Start robust: Runtime-, Cache- und Datenbankprüfung haben Zeitlimits und laufen nach dem Aufbau der Seite. Hängt eine davon, bleibt die Seite benutzbar.
 - Bauanleitung und Hintergrund: `docs/transkription/ANLEITUNG.md`.

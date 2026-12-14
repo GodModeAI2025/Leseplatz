@@ -1,5 +1,5 @@
 import "../style.css";
-import "./style.css";
+import "../theme.css";
 import { describeRuntime } from "../catalog";
 import { AsrClient, type Device, type Lang, type Word } from "./asr.ts";
 import { Recorder, Vad, decodeFile, encodeWav, rms, SAMPLE_RATE } from "./audio.ts";
@@ -8,7 +8,9 @@ import {
   upsertRule, type Dict, type Entry,
 } from "./dictionary.ts";
 import { download, toJson, toMarkdown, toSrt, toTxt, toVtt } from "./export.ts";
-import { LlmClient } from "./llm.ts";
+import { DEFAULT_LLM, LLM_MODELS, LlmClient, type LlmModel } from "./llm.ts";
+import { QUIET, isHallucination } from "./filter.ts";
+import { confirmDialog, noticeDialog, openDialog, toast } from "../ui";
 import { installErrorBanner, markReady, store, withTimeout } from "../safe";
 import { runMode, type ModeDef, type ModesFile } from "./modes.ts";
 import { buildSegments, clock, plainText, type Override, type Seg } from "./transcript.ts";
@@ -32,11 +34,12 @@ let busy = false;
 let currentAudio: Float32Array | null = null;
 let audioUrl = "";
 let activeJob: number | null = null;
-let rec: { recorder: Recorder; chunks: Float32Array[]; vad: Vad | null; startedAt: number } | null = null;
+type Capture = { recorder: Recorder; chunks: Float32Array[]; vad: Vad; finals: Promise<void>[]; counters: { finalPending: number; interimBusy: boolean }; };
+let rec: Capture | null = null;
+let interimText = "";
+let interimFor = -1;
+const finalized = new Set<number>();
 
-const QUIET = 0.01; // RMS below this is treated as silence and not transcribed
-const INTERIM_EVERY = 9; // seconds of continuous speech between grey interim results
-let interimToken = 0;
 const lang = (): Lang => ($<HTMLSelectElement>("#lang").value === "en" ? "en" : "de");
 const say = (selector: string, text: string) => { $(selector).textContent = text; };
 
@@ -86,11 +89,19 @@ async function refreshCache(): Promise<void> {
   say("#asr-note", model.note + cpuWarn);
 }
 
-async function loadAsr(): Promise<void> {
-  if (busy) return;
+async function loadAsr(): Promise<boolean> {
+  if (busy) return false;
   const model = selectedModel();
-  if (model.id === ASR_MODELS[2].id && !confirm("Whisper large-v3-turbo ist etwa 2,9 GB groß und kann das Speicherlimit des Browsers überschreiten. Trotzdem laden?")) return;
-  if (!hasWebGpu && model.id !== ASR_MODELS[0].id && !confirm("Ohne WebGPU läuft dieses Modell sehr langsam. Trotzdem laden?")) return;
+  if (model.id === ASR_MODELS[2].id && !(await confirmDialog({
+    title: "Sehr großes Modell laden?",
+    text: "Whisper large-v3-turbo ist etwa 2,9 GB groß. Das kann das Speicherlimit deines Browsers überschreiten, vor allem auf dem Handy. Whisper small ist die sicherere Wahl.",
+    ok: "Trotzdem laden",
+  }))) return false;
+  if (!hasWebGpu && model.id !== ASR_MODELS[0].id && !(await confirmDialog({
+    title: "Das wird langsam",
+    text: "Ohne WebGPU läuft dieses Modell auf der CPU und braucht lange. Whisper base ist dafür die bessere Wahl.",
+    ok: "Trotzdem laden",
+  }))) return false;
   busy = true;
   $("#asr-progress").hidden = false;
   say("#asr-status", "");
@@ -104,8 +115,10 @@ async function loadAsr(): Promise<void> {
     say("#asr-status", `Bereit: ${model.label} auf ${used.toUpperCase()}.`);
     say("#input-status", "Modell bereit. Datei wählen oder Aufnahme starten.");
     await refreshCache();
+    return true;
   } catch (error) {
-    say("#asr-status", `Laden fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`);
+    say("#asr-status", `Laden fehlgeschlagen: ${error instanceof Error ? error.message : String(error)} Bitte Verbindung prüfen und erneut laden.`);
+    return false;
   } finally {
     busy = false;
   }
@@ -140,13 +153,21 @@ function persistSession(): void {
   }, 800);
 }
 
+function persistNow(): void {
+  if (!storageOk || !words.length) return;
+  clearTimeout(sessionTimer);
+  void saveSession({ words, overrides, lang: lang(), model: asr.modelId || selectedModel().id, savedAt: new Date().toISOString() }).catch(() => undefined);
+}
+window.addEventListener("pagehide", persistNow);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistNow(); });
+
 function renderNow(): void {
   persistSession();
   segs = buildSegments(words, dict, lang(), overrides);
   const box = $("#transcript");
   box.classList.toggle("raw", showRaw);
   box.replaceChildren();
-  if (segs.length === 0) {
+  if (segs.length === 0 && !interimText) {
     const empty = document.createElement("p");
     empty.className = "empty";
     empty.textContent = "Noch kein Transkript.";
@@ -175,6 +196,18 @@ function renderNow(): void {
       text.append(span, " ");
     }
     row.append(time, text);
+    box.append(row);
+  }
+  if (interimText) {
+    const row = document.createElement("div");
+    row.className = "seg interim";
+    const mark = document.createElement("span");
+    mark.className = "time";
+    mark.textContent = "…";
+    const text = document.createElement("span");
+    text.className = "words";
+    text.textContent = interimText;
+    row.append(mark, text);
     box.append(row);
   }
   box.scrollTop = box.scrollHeight;
@@ -234,7 +267,7 @@ function dropOverlapping(a: number, b: number): void {
   overrides = overrides.filter((o) => o.b <= a || o.a >= b);
 }
 
-function applyEdit(mode: "always" | "here" | "exact"): void {
+async function applyEdit(mode: "always" | "here" | "exact"): Promise<void> {
   const units = selectedUnits();
   if (!selection || !units.length) return;
   const { a, b } = selection;
@@ -254,7 +287,14 @@ function applyEdit(mode: "always" | "here" | "exact"): void {
   const wrong = stripEdgePunct(rawText);
   if (!correct || !wrong || wrong === correct) { say("#editor-note", "Keine Änderung, nichts gemerkt."); return; }
   const reason = learnFromEdit(wrong, correct)[0]?.reason;
-  if (reason && !confirm(`Achtung (${reason}): „${wrong}“ immer durch „${correct}“ ersetzen?`)) return;
+  if (reason) {
+    const go = await confirmDialog({
+      title: "Häufiges Wort als Regel?",
+      text: `${reason}\n\n„${wrong}“ würde künftig überall durch „${correct}“ ersetzt. „Nur hier“ ändert dagegen nur dieses Transkript.`,
+      ok: "Trotzdem merken",
+    });
+    if (!go) return;
+  }
   const only = units.length === 1 && units[0].kind === "rule" ? dict.entries.find((e: Entry) => e.id === units[0].entryId) : undefined;
   if (only && mode === "always") {
     only.correct = correct;
@@ -269,9 +309,9 @@ function applyEdit(mode: "always" | "here" | "exact"): void {
   closeEditor();
 }
 
-$("#editor").addEventListener("submit", (event) => { event.preventDefault(); applyEdit("always"); });
-$("#ed-here").addEventListener("click", () => applyEdit("here"));
-$("#ed-exact").addEventListener("click", () => applyEdit("exact"));
+$("#editor").addEventListener("submit", (event) => { event.preventDefault(); void applyEdit("always"); });
+$("#ed-here").addEventListener("click", () => void applyEdit("here"));
+$("#ed-exact").addEventListener("click", () => void applyEdit("exact"));
 $("#ed-cancel").addEventListener("click", closeEditor);
 $("#view-toggle").addEventListener("click", () => {
   showRaw = !showRaw;
@@ -296,7 +336,6 @@ function setBusy(on: boolean): void {
   $("#job-progress").hidden = !on;
   $<HTMLButtonElement>("#file-pick").disabled = on;
   $<HTMLButtonElement>("#rec").disabled = on && !rec;
-  $<HTMLButtonElement>("#live").disabled = on && !rec;
 }
 
 function setAudio(blob: Blob): void {
@@ -310,29 +349,17 @@ function setAudio(blob: Blob): void {
   save.hidden = blob.type !== "audio/wav";
 }
 
-const HALLUCINATIONS = [
-  /wir sehen uns im n(ä|ae)chsten video/, /untertitel/, /vielen dank f(ü|ue)rs? zuschauen/, /danke f(ü|ue)rs? zuschauen/,
-  /bis zum n(ä|ae)chsten mal/, /vielen dank f(ü|ue)r( ihre| eure)? aufmerksamkeit/, /thanks? for watching/, /thank you for watching/,
-  /subtitles? by/, /please subscribe/, /see you (in the )?next/, /amara\.org/, /copyright/,
-];
-/** Whisper invents these phrases for silence or noise. Only short batches are dropped. */
-function isHallucination(batch: Word[]): boolean {
-  if (batch.length > 14) return false;
-  const text = batch.map((w) => w.raw).join(" ").toLowerCase().replace(/[^\p{L}\p{N} .]+/gu, " ").replace(/\s+/g, " ").trim();
-  if (!text) return true;
-  return HALLUCINATIONS.some((re) => re.test(text));
+function setInterim(text: string, forStart = -1): void {
+  if (interimText === text && interimFor === forStart) return;
+  interimText = text;
+  interimFor = text ? forStart : -1;
+  render();
 }
 
-function setInterim(text: string): void {
-  const line = $("#live-interim");
-  line.textContent = text;
-  line.hidden = !text;
-}
-
-function pushWords(incoming: Word[], done?: number, total?: number): void {
-  if (isHallucination(incoming)) { if (done !== undefined && total) $<HTMLElement>("#job-bar").style.width = `${Math.min(100, (done / total) * 100)}%`; return; }
-  words.push(...incoming);
+function pushWords(incoming: Word[], done?: number, total?: number, level?: number): void {
   if (done !== undefined && total) $<HTMLElement>("#job-bar").style.width = `${Math.min(100, (done / total) * 100)}%`;
+  if (isHallucination(incoming.map((w) => w.raw), level)) return;
+  words.push(...incoming);
   render();
 }
 
@@ -351,6 +378,7 @@ async function transcribeAudio(audio: Float32Array): Promise<void> {
   try {
     await job.finished;
     say("#input-status", words.length ? "Fertig. Falsche Wörter lassen sich anklicken." : "Keine Sprache erkannt.");
+    persistNow();
   } catch (error) {
     say("#input-status", `Fehler: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
@@ -390,41 +418,79 @@ drop.addEventListener("drop", (event) => {
 $("#cancel").addEventListener("click", () => { if (activeJob !== null) asr.cancel(activeJob); });
 $("#retry").addEventListener("click", () => { if (currentAudio && !busy) void transcribeAudio(currentAudio); });
 
-async function startCapture(live: boolean): Promise<void> {
+function captureStatus(): void {
+  if (!rec) return;
+  const working = rec.counters.finalPending > 0 || rec.counters.interimBusy;
+  say("#input-status", working ? "Erkennt Text …" : "Hört zu …");
+}
+
+/** Final transcription of one finished speech segment. Replaces the grey interim text of that segment. */
+function runFinal(state: Capture, audio: Float32Array, start: number): Promise<void> {
+  const level = rms(audio);
+  finalized.add(start);
+  state.counters.finalPending++;
+  captureStatus();
+  const job = asr.transcribe(audio, lang(), start, (w) => {
+    pushWords(w, undefined, undefined, level);
+    if (interimFor === start) setInterim("");
+  });
+  return job.finished
+    .catch((error: unknown) => { say("#input-status", `Fehler: ${error instanceof Error ? error.message : String(error)}`); })
+    .finally(() => {
+      state.counters.finalPending--;
+      if (interimFor === start) setInterim("");
+      captureStatus();
+    });
+}
+
+/** Re-transcribes only the part of the running segment that is not final yet. */
+function runInterim(state: Capture, snap: { start: number; audio: Float32Array }): void {
+  const level = rms(snap.audio);
+  state.counters.interimBusy = true;
+  captureStatus();
+  let text = "";
+  const job = asr.transcribe(snap.audio, lang(), snap.start, (w) => { text += (text ? " " : "") + w.map((x) => x.raw).join(" "); });
+  void job.finished
+    .then(() => {
+      const clean = text.replace(/\s+/g, " ").trim();
+      if (clean && !finalized.has(snap.start) && !isHallucination([clean], level)) setInterim(clean, snap.start);
+    })
+    .catch(() => undefined)
+    .finally(() => { state.counters.interimBusy = false; captureStatus(); });
+}
+
+async function startCapture(): Promise<void> {
   if (busy || rec) return;
-  if (!asr.loaded) { say("#input-status", "Bitte zuerst ein Modell laden."); return; }
+  if (!asr.loaded) {
+    say("#input-status", "Spracherkennung wird geladen …");
+    if (!(await loadAsr())) { say("#input-status", "Ohne geladenes Modell keine Aufnahme. Bitte Modell laden."); return; }
+  }
   const recorder = new Recorder();
-  const vad = live ? new Vad() : null;
-  const state = { recorder, chunks: [] as Float32Array[], vad, startedAt: Date.now() };
-  let pending = 0, lastInterimAt = 0;
+  const vad = new Vad();
+  const state: Capture = { recorder, chunks: [], vad, finals: [], counters: { finalPending: 0, interimBusy: false } };
+  let lastInterimAt = 0;
   words = []; overrides = []; selection = null; currentAudio = null;
+  finalized.clear();
+  setInterim("");
   $("#editor").hidden = true;
+  $("#copy-row").hidden = true;
   render();
+  // On WebGPU a new grey result every 3 s, on the CPU as soon as the previous run is done (never in parallel).
+  const interval = hasWebGpu ? 3 : 1.5;
   try {
     await recorder.start((chunk) => {
       state.chunks.push(chunk);
       $<HTMLElement>("#meter-bar").style.width = `${Math.min(100, rms(chunk) * 400)}%`;
-      if (!vad) return;
       for (const seg of vad.push(chunk)) {
-        interimToken++;
-        setInterim("");
-        if (rms(seg.audio) < QUIET) continue;
-        pending++;
-        const job = asr.transcribe(seg.audio, lang(), seg.start, (w) => pushWords(w));
-        void job.finished.catch(() => undefined).finally(() => { pending--; });
+        if (rms(seg.audio) < QUIET) { if (interimFor === seg.start) setInterim(""); continue; }
+        state.finals.push(runFinal(state, seg.audio, seg.start));
       }
       const snap = vad.snapshot();
-      if (snap && snap.seconds - lastInterimAt >= INTERIM_EVERY && pending === 0 && rms(snap.audio) >= QUIET) {
+      if (!snap) { lastInterimAt = 0; return; }
+      if (!state.counters.interimBusy && state.counters.finalPending === 0 && snap.seconds - lastInterimAt >= interval && rms(snap.audio) >= QUIET) {
         lastInterimAt = snap.seconds;
-        pending++;
-        const token = interimToken;
-        let text = "";
-        const job = asr.transcribe(snap.audio, lang(), snap.start, (w) => { text += (text ? " " : "") + w.map((x) => x.raw).join(" "); });
-        void job.finished
-          .then(() => { if (token === interimToken && text && !isHallucination([{ raw: text, start: 0, end: 0 }])) setInterim(`… ${text.trim()}`); })
-          .catch(() => undefined)
-          .finally(() => { pending--; });
-      } else if (!snap) lastInterimAt = 0;
+        runInterim(state, snap);
+      }
     });
   } catch (error) {
     say("#input-status", error instanceof Error ? error.message : String(error));
@@ -432,44 +498,110 @@ async function startCapture(live: boolean): Promise<void> {
     return;
   }
   rec = state;
-  $("#rec").textContent = live ? "Aufnahme starten" : "Aufnahme stoppen";
-  $("#live").textContent = live ? "Live stoppen" : "Live starten";
-  $<HTMLButtonElement>("#rec").disabled = live;
-  $<HTMLButtonElement>("#live").disabled = !live;
-  say("#input-status", live ? "Live: Sprechpausen schneiden die Abschnitte." : "Aufnahme läuft …");
+  $("#rec").textContent = "Aufnahme stoppen";
+  $("#rec").classList.add("recording");
+  captureStatus();
 }
 
-async function stopCapture(): Promise<void> {
+async function stopCapture(copy: AutoCopy | null): Promise<void> {
   const state = rec;
-  if (!state) return;
+  if (!state) { copy?.cancel(); return; }
   rec = null;
   await state.recorder.stop();
   $<HTMLElement>("#meter-bar").style.width = "0";
   $("#rec").textContent = "Aufnahme starten";
-  $("#live").textContent = "Live starten";
-  $<HTMLButtonElement>("#rec").disabled = false;
-  $<HTMLButtonElement>("#live").disabled = false;
+  $("#rec").classList.remove("recording");
   const total = state.chunks.reduce((n, c) => n + c.length, 0);
   const audio = new Float32Array(total);
   let at = 0;
   for (const chunk of state.chunks) { audio.set(chunk, at); at += chunk.length; }
-  if (!total) { say("#input-status", "Keine Aufnahme."); return; }
+  if (!total) { say("#input-status", "Keine Aufnahme."); copy?.cancel(); return; }
   setAudio(encodeWav(audio));
-  if (state.vad) {
-    const last = state.vad.flush();
-    interimToken++;
-    setInterim("");
-    if (last && rms(last.audio) >= QUIET) asr.transcribe(last.audio, lang(), last.start, (w) => pushWords(w));
-    currentAudio = audio;
-    $("#retry").hidden = false;
-    say("#input-status", `Live beendet (${clock(total / SAMPLE_RATE)}).`);
-  } else {
-    await transcribeAudio(audio);
-  }
+  // Finish the rest right away.
+  const last = state.vad.flush();
+  if (last && rms(last.audio) >= QUIET) state.finals.push(runFinal(state, last.audio, last.start));
+  say("#input-status", "Schließt den letzten Abschnitt ab …");
+  await Promise.allSettled(state.finals);
+  setInterim("");
+  currentAudio = audio;
+  $("#retry").hidden = false;
+  say("#input-status", words.length ? `Fertig (${clock(total / SAMPLE_RATE)}). Falsche Wörter lassen sich anklicken.` : "Keine Sprache erkannt.");
+  persistNow();
+  await copy?.finish();
 }
 
-$("#rec").addEventListener("click", () => { if (rec) void stopCapture(); else void startCapture(false); });
-$("#live").addEventListener("click", () => { if (rec) void stopCapture(); else void startCapture(true); });
+// ---------------------------------------------------------------- copy after recording
+type AutoCopy = { finish(): Promise<void>; cancel(): void };
+
+function currentText(kind: string): string {
+  if (kind === "raw") return words.map((w) => w.raw).join(" ").replace(/\s+/g, " ").trim();
+  segs = buildSegments(words, dict, lang(), overrides);
+  return plainText(segs, true).trim();
+}
+
+async function textToCopy(kind: string): Promise<string> {
+  if (kind === "style" && activeMode !== "raw") {
+    const result = await runStyle();
+    if (result) return result;
+    throw new Error("Der Schreibstil konnte nicht erzeugt werden.");
+  }
+  return currentText(kind === "raw" ? "raw" : "corrected");
+}
+
+/**
+ * Safari only allows clipboard writes inside a user gesture. So this is called synchronously from the
+ * stop click: it hands the browser a promise that resolves once the transcript is ready.
+ */
+function beginAutoCopy(): AutoCopy | null {
+  if (store.get("tr-autocopy") !== "1") return null;
+  const kind = store.get("tr-copywhat") || "corrected";
+  let resolveText!: (text: string) => void;
+  let rejectText!: (error: unknown) => void;
+  const textPromise = new Promise<string>((resolve, reject) => { resolveText = resolve; rejectText = reject; });
+  textPromise.catch(() => undefined);
+  let written: Promise<boolean> = Promise.resolve(false);
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      const item = new ClipboardItem({ "text/plain": textPromise.then((text) => new Blob([text], { type: "text/plain" })) });
+      written = navigator.clipboard.write([item]).then(() => true, () => false);
+    }
+  } catch { /* fall through to writeText */ }
+  return {
+    cancel: () => rejectText(new Error("abgebrochen")),
+    async finish() {
+      let text = "";
+      try {
+        text = await textToCopy(kind);
+        if (!text) throw new Error("leer");
+        resolveText(text);
+      } catch (error) {
+        rejectText(error);
+        say("#input-status", "Es gab keinen Text zum Kopieren.");
+        return;
+      }
+      let ok = await written;
+      if (!ok) {
+        try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = false; }
+      }
+      if (ok) toast("Kopiert");
+      else showBigCopy(text);
+    },
+  };
+}
+
+function showBigCopy(text: string): void {
+  $("#copy-row").hidden = false;
+  $<HTMLButtonElement>("#copy-big").onclick = () => {
+    void navigator.clipboard.writeText(text).then(() => { toast("Kopiert"); $("#copy-row").hidden = true; }, () => say("#input-status", "Kopieren wurde vom Browser blockiert. Der Text steht im Transkript und lässt sich dort markieren."));
+  };
+}
+
+$("#rec").addEventListener("click", () => {
+  if (rec) {
+    const copy = beginAutoCopy(); // must run synchronously inside this click
+    void stopCapture(copy);
+  } else void startCapture();
+});
 
 // ---------------------------------------------------------------- dictionary panel
 function renderDict(): void {
@@ -495,21 +627,41 @@ function renderDict(): void {
     edit.type = "button";
     edit.textContent = "✎";
     edit.title = "Bearbeiten";
-    edit.addEventListener("click", () => {
-      const correct = prompt("Richtige Schreibweise", entry.correct);
-      if (correct === null) return;
-      const wrong = prompt("Falsche Varianten, mit Komma getrennt", entry.wrong.join(", "));
-      if (wrong === null) return;
-      entry.correct = norm(correct) || entry.correct;
-      entry.wrong = wrong.split(",").map(norm).filter(Boolean);
+    edit.addEventListener("click", async () => {
+      const form = document.createElement("div");
+      form.className = "dialog-form";
+      const mk = (label: string, value: string) => {
+        const wrap = document.createElement("label");
+        wrap.className = "field";
+        const span = document.createElement("span");
+        span.textContent = label;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = value;
+        wrap.append(span, input);
+        form.append(wrap);
+        return input;
+      };
+      const correctInput = mk("Richtige Schreibweise", entry.correct);
+      const wrongInput = mk("Falsche Varianten, mit Komma getrennt", entry.wrong.join(", "));
+      const action = await openDialog<"save" | "cancel">({
+        title: "Eintrag bearbeiten",
+        body: form,
+        actions: [{ label: "Abbrechen", value: "cancel" }, { label: "Sichern", value: "save", kind: "primary" }],
+        dismiss: "cancel",
+        focus: 1,
+      });
+      if (action !== "save") return;
+      entry.correct = norm(correctInput.value) || entry.correct;
+      entry.wrong = wrongInput.value.split(",").map(norm).filter(Boolean);
       persistDict(); render();
     });
     const del = document.createElement("button");
     del.type = "button";
     del.textContent = "✕";
     del.title = "Löschen";
-    del.addEventListener("click", () => {
-      if (!confirm(`„${entry.correct}“ löschen?`)) return;
+    del.addEventListener("click", async () => {
+      if (!(await confirmDialog({ title: "Eintrag löschen?", text: `„${entry.correct}“ wird aus dem Wörterbuch entfernt.`, ok: "Löschen", danger: true }))) return;
       dict.entries = dict.entries.filter((e) => e !== entry);
       persistDict(); render();
     });
@@ -534,10 +686,23 @@ $("#dict-file").addEventListener("change", async (event) => {
   if (!file) return;
   try {
     const incoming = parseDict(await file.text());
-    dict = confirm("Mit dem vorhandenen Wörterbuch zusammenführen?\nAbbrechen ersetzt es stattdessen.") ? mergeDicts(dict, incoming) : incoming;
+    const choice = await openDialog<"merge" | "replace" | "cancel">({
+      title: "Wörterbuch importieren",
+      body: `Die Datei enthält ${incoming.entries.length} Einträge, dein Wörterbuch hat ${dict.entries.length}.\n\nZusammenführen behält deine Einträge und ergänzt die neuen. Ersetzen löscht dein aktuelles Wörterbuch.`,
+      actions: [
+        { label: "Abbrechen", value: "cancel" },
+        { label: "Ersetzen", value: "replace" },
+        { label: "Zusammenführen", value: "merge", kind: "primary" },
+      ],
+      dismiss: "cancel",
+      focus: 2,
+    });
+    if (choice === "cancel") return;
+    dict = choice === "merge" ? mergeDicts(dict, incoming) : incoming;
     persistDict(); render();
+    toast(choice === "merge" ? "Zusammengeführt" : "Ersetzt");
   } catch (error) {
-    alert(`Import fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`);
+    void noticeDialog("Import fehlgeschlagen", `${error instanceof Error ? error.message : String(error)}\n\nBitte eine JSON-Datei verwenden, die aus diesem Wörterbuch exportiert wurde.`);
   }
 });
 $("#dict-words-add").addEventListener("click", () => {
@@ -548,13 +713,13 @@ $("#dict-words-add").addEventListener("click", () => {
   persistDict(); render();
 });
 $("#dict-reset").addEventListener("click", async () => {
-  if (!confirm("Starter-Einträge zurücksetzen? Eigene Einträge bleiben.")) return;
+  if (!(await confirmDialog({ title: "Starter-Einträge zurücksetzen?", text: "Die mitgelieferten Einträge werden wiederhergestellt. Eigene Einträge bleiben erhalten.", ok: "Zurücksetzen" }))) return;
   try {
     const starter = await fetchStarter();
     dict.entries = [...dict.entries.filter((e) => e.source !== "starter"), ...starter.entries];
     persistDict(); render();
   } catch (error) {
-    alert(error instanceof Error ? error.message : String(error));
+    void noticeDialog("Zurücksetzen fehlgeschlagen", `${error instanceof Error ? error.message : String(error)}\n\nBitte Verbindung prüfen und erneut versuchen.`);
   }
 });
 
@@ -637,21 +802,116 @@ function showStyle(): void {
 }
 function renderTabsState(): void { $("#density-field").hidden = activeMode !== "emoji"; $("#custom-fields").hidden = activeMode !== "custom"; }
 
-async function runStyle(): Promise<void> {
+const sizeLabel = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1).replace(".", ",")} GB` : `${mb} MB`);
+const llmChoice = (): LlmModel => LLM_MODELS.find((m) => m.id === store.get("tr-llm-model")) ?? DEFAULT_LLM;
+
+async function llmCached(model: LlmModel): Promise<boolean> {
+  if (!("caches" in globalThis)) return false;
+  return withTimeout(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      for (const request of await cache.keys()) {
+        const url = decodeURIComponent(request.url);
+        if (url.includes(model.id) && url.includes("model_q4f16")) return true;
+      }
+      return false;
+    })(),
+    3000,
+    false,
+  );
+}
+
+/** Asks once, on the page, which second model to download. Returns null for "Nur Original nutzen". */
+async function askLlmConsent(initial: LlmModel): Promise<LlmModel | null> {
+  let picked = initial;
+  const body = document.createElement("div");
+  const p = document.createElement("p");
+  p.textContent =
+    "Das Umschreiben in einen Schreibstil (Überarbeitet, Ruhig, Emoji …) übernimmt ein zweites KI-Modell. Es wird einmalig heruntergeladen und bleibt danach im Browser gespeichert. Beim nächsten Mal startet es ohne Download. Alles läuft lokal auf deinem Gerät, dein Text verlässt es nicht. Tipp: Beim ersten Laden möglichst WLAN nutzen.";
+  const group = document.createElement("div");
+  group.className = "radios";
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", "Sprachmodell");
+  let confirmButton: HTMLButtonElement | null = null;
+  const setLabel = () => { if (confirmButton) confirmButton.textContent = `Einmalig laden (ca. ${sizeLabel(picked.mb)})`; };
+  for (const model of LLM_MODELS) {
+    const label = document.createElement("label");
+    label.className = "radio";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "llm-model";
+    input.checked = model.id === initial.id;
+    input.addEventListener("change", () => { picked = model; setLabel(); });
+    const text = document.createElement("span");
+    text.textContent = `${model.label}, ca. ${sizeLabel(model.mb)}`;
+    label.append(input, text);
+    group.append(label);
+  }
+  body.append(p, group);
+  const answer = await openDialog<"load" | "original">({
+    title: "Schreibstile brauchen ein zweites KI-Modell",
+    body,
+    actions: [
+      { label: "Nur Original nutzen", value: "original" },
+      { label: "Einmalig laden", value: "load", kind: "primary" },
+    ],
+    dismiss: "original",
+    onMount: ({ buttons }) => { confirmButton = buttons[1]; setLabel(); },
+  });
+  return answer === "load" ? picked : null;
+}
+
+/** Makes sure the style model is loaded. Shows the consent dialog only when a download is needed. */
+async function ensureLlm(): Promise<boolean> {
+  if (!hasWebGpu) return false;
+  let model = llmChoice();
+  if (llm.loaded && llm.modelId === model.id) return true;
+  const cached = await llmCached(model);
+  if (!cached && store.get("tr-llm-consent") !== model.id) {
+    const picked = await askLlmConsent(model);
+    if (!picked) {
+      activeMode = "raw";
+      renderTabs();
+      say("#style-status", "Es bleibt beim Original.");
+      return false;
+    }
+    model = picked;
+    store.set("tr-llm-model", model.id);
+    store.set("tr-llm-consent", model.id);
+  }
+  const fromCache = cached || (await llmCached(model));
+  $("#llm-progress").hidden = false;
+  $<HTMLElement>("#llm-bar").style.width = "0%";
+  say("#llm-label", fromCache ? "Sprachmodell wird aus dem Cache geladen …" : "Sprachmodell wird geladen: 0 %");
+  try {
+    try { void navigator.storage?.persist?.(); } catch { /* ignore */ }
+    await llm.load(model.id, (p) => {
+      $<HTMLElement>("#llm-bar").style.width = `${p.percent}%`;
+      say("#llm-label", fromCache ? "Sprachmodell wird aus dem Cache geladen …" : `Sprachmodell wird geladen: ${p.percent} % · ${Math.round((p.percent * model.mb) / 100)} von ${model.mb} MB`);
+    });
+    return true;
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError") say("#style-status", "Download abgebrochen. Du kannst ihn jederzeit neu starten.");
+    else say("#style-status", `Das Sprachmodell konnte nicht geladen werden: ${error instanceof Error ? error.message : String(error)} Bitte Verbindung prüfen und erneut versuchen.`);
+    return false;
+  } finally {
+    $("#llm-progress").hidden = true;
+  }
+}
+
+async function runStyle(): Promise<string | null> {
   const mode = modeDef(activeMode);
-  if (!mode || !cfg) return;
+  if (!mode || !cfg) return null;
+  segs = buildSegments(words, dict, lang(), overrides);
   const text = plainText(segs, true).trim();
-  if (!text) { say("#style-status", "Es gibt noch kein Transkript."); return; }
-  if (mode.id === "custom" && !mode.instructions) { say("#style-status", "Bitte eine Anweisung eingeben."); return; }
+  if (!text) { say("#style-status", "Es gibt noch kein Transkript."); return null; }
+  if (mode.id === "custom" && !mode.instructions) { say("#style-status", "Bitte eine Anweisung eingeben."); return null; }
   const style = styleList().find((s) => s.id === activeMode)!;
   abort = new AbortController();
   $("#style-stop").hidden = false;
   $<HTMLButtonElement>("#style-run").disabled = true;
   try {
-    if (mode.usesLLM && !llm.loaded) {
-      if (!confirm("Das Sprachmodell Qwen2.5 1.5B ist etwa 1,1 GB groß und wird einmal geladen. Fortfahren?")) return;
-      await llm.load((p) => say("#style-status", `Sprachmodell wird geladen: ${p.percent} %`));
-    }
+    if (mode.usesLLM && !(await ensureLlm())) return null;
     const out = $("#style-out");
     out.classList.remove("empty");
     let streamed = "";
@@ -661,9 +921,11 @@ async function runStyle(): Promise<void> {
       onProgress: (done, total) => { streamed = ""; say("#style-status", total > 1 ? `Teil ${done} von ${total} fertig` : "Fertig"); },
     });
     results.set(style.key, { text: result, input: hash(text) });
+    return result;
   } catch (error) {
     if ((error as Error).name === "AbortError") say("#style-status", "Abgebrochen.");
     else say("#style-status", `Fehler: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
   } finally {
     abort = null;
     $("#style-stop").hidden = true;
@@ -672,6 +934,7 @@ async function runStyle(): Promise<void> {
 }
 
 $("#style-run").addEventListener("click", () => void runStyle());
+$("#llm-cancel").addEventListener("click", () => llm.cancelLoad());
 $("#style-stop").addEventListener("click", () => abort?.abort());
 $("#style-copy").addEventListener("click", () => {
   const style = styleList().find((s) => s.id === activeMode);
@@ -744,6 +1007,30 @@ async function checkRuntime(): Promise<void> {
   if (!hasWebGpu) say("#asr-head-note", "Ohne WebGPU läuft Whisper base auf der CPU, das ist langsam. Schreibstile brauchen WebGPU.");
   showStyle();
   await refreshCache();
+}
+
+// ---------------------------------------------------------------- settings
+{
+  const auto = $<HTMLInputElement>("#autocopy");
+  const what = $<HTMLSelectElement>("#copy-what");
+  auto.checked = store.get("tr-autocopy") === "1";
+  what.value = store.get("tr-copywhat") || "corrected";
+  what.disabled = !auto.checked;
+  auto.addEventListener("change", () => { store.set("tr-autocopy", auto.checked ? "1" : "0"); what.disabled = !auto.checked; });
+  what.addEventListener("change", () => store.set("tr-copywhat", what.value));
+  $("#reset-consent").addEventListener("click", () => {
+    store.set("tr-llm-consent", "");
+    toast("Zustimmung zurückgesetzt");
+  });
+}
+
+if (new URLSearchParams(location.search).has("e2e")) {
+  (window as unknown as { __tr: unknown }).__tr = {
+    setWords(list: Word[]) { words = list; render(); },
+    setInterim(text: string) { setInterim(text); },
+    askLlm() { return askLlmConsent(DEFAULT_LLM); },
+    toast(text: string) { toast(text); },
+  };
 }
 
 installErrorBanner();

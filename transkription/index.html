@@ -6,9 +6,6 @@
     <title>Transkription im Browser | Leseplatz</title>
     <meta name="description" content="Sprache zu Text komplett im Browser: Whisper, lernendes Wörterbuch, Export als SRT und Schreibstile. Das Audio verlässt das Gerät nicht." />
     <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,560;0,9..144,650;1,9..144,560&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="boot" class="boot" role="status">Wird geladen …</div>
@@ -109,7 +106,6 @@
             </div>
             <div class="button-row">
               <button id="rec" class="primary" type="button">Aufnahme starten</button>
-              <button id="live" class="ghost" type="button">Live starten</button>
               <button id="cancel" class="ghost" type="button" hidden>Abbrechen</button>
               <button id="retry" class="ghost" type="button" hidden>Neu transkribieren</button>
             </div>
@@ -118,7 +114,24 @@
               <div class="progress-track" aria-hidden="true"><div id="job-bar" class="progress-bar"></div></div>
             </div>
             <p id="input-status" class="fine" role="status">Bereit. Zuerst ein Modell laden.</p>
-            <p id="live-interim" class="interim" role="status" hidden></p>
+            <div id="copy-row" class="copy-row" hidden>
+              <button id="copy-big" class="primary big" type="button">Text kopieren</button>
+              <p class="fine">Der Browser hat das automatische Kopieren blockiert. Ein Tipp auf den Knopf kopiert den Text.</p>
+            </div>
+            <details class="more">
+              <summary>Einstellungen</summary>
+              <label class="check"><input id="autocopy" type="checkbox" /> <span>Nach Aufnahme automatisch kopieren</span></label>
+              <label class="field">
+                <span>Was kopieren</span>
+                <select id="copy-what">
+                  <option value="corrected">Korrigierter Text</option>
+                  <option value="raw">Rohtext</option>
+                  <option value="style">Gewählter Schreibstil</option>
+                </select>
+              </label>
+              <p class="fine">Bei „Gewählter Schreibstil“ wird der Text zuerst umgeschrieben und dann kopiert.</p>
+              <div class="button-row"><button id="reset-consent" class="ghost" type="button">Zustimmung zum Modell-Download zurücksetzen</button></div>
+            </details>
             <audio id="player" controls hidden></audio>
             <p class="fine"><a id="save-audio" href="#" download="aufnahme.wav" hidden>Aufnahme als Datei speichern</a></p>
           </section>
@@ -193,6 +206,11 @@
               <button id="style-run" class="primary" type="button">Erzeugen</button>
               <button id="style-stop" class="ghost" type="button" hidden>Abbrechen</button>
               <button id="style-copy" class="ghost" type="button">Kopieren</button>
+            </div>
+            <div id="llm-progress" class="progress" hidden>
+              <div class="progress-track" aria-hidden="true"><div id="llm-bar" class="progress-bar"></div></div>
+              <p id="llm-label" class="fine"></p>
+              <button id="llm-cancel" class="ghost" type="button">Abbrechen</button>
             </div>
             <p id="style-status" class="fine" role="status"></p>
             <div id="style-out" class="answer empty">Noch nichts erzeugt.</div>
