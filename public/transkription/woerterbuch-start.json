@@ -1,0 +1,1314 @@
+{
+  "schema": "transkription-woerterbuch/v1",
+  "name": "Starter-Glossar (Mark)",
+  "updatedAt": "2026-12-14T00:00:00.000Z",
+  "entries": [
+    {
+      "id": "starter-001",
+      "wrong": [
+        "Encore",
+        "En BW",
+        "N B W",
+        "NBW",
+        "Enbw",
+        "ENBW",
+        "En B W",
+        "Embeweh",
+        "Ehn Be We"
+      ],
+      "correct": "EnBW",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Firma"
+    },
+    {
+      "id": "starter-002",
+      "wrong": [
+        "Karls Ruhe",
+        "Carlsruhe",
+        "Karlsruh"
+      ],
+      "correct": "Karlsruhe",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Ort"
+    },
+    {
+      "id": "starter-003",
+      "wrong": [
+        "M C P",
+        "MCB",
+        "Em Ci Pi"
+      ],
+      "correct": "MCP",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-004",
+      "wrong": [
+        "Model Kontext Protokoll",
+        "Modell Context Protocol",
+        "Model Context Protokoll"
+      ],
+      "correct": "Model Context Protocol",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-005",
+      "wrong": [
+        "Co-Pilot",
+        "Co Pilot",
+        "Kopilot",
+        "Ko-Pilot"
+      ],
+      "correct": "Copilot",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-006",
+      "wrong": [
+        "Microsoft Co-Pilot",
+        "Microsoft Co Pilot"
+      ],
+      "correct": "Microsoft Copilot",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-007",
+      "wrong": [
+        "Co-Pilot Studio",
+        "Copilot Studios"
+      ],
+      "correct": "Copilot Studio",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-008",
+      "wrong": [
+        "Azur",
+        "Asure",
+        "Ashur",
+        "Äschör"
+      ],
+      "correct": "Azure",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft",
+      "note": "'Azur' ist auch ein deutsches Wort (selten). Bei Störungen Regel deaktivieren."
+    },
+    {
+      "id": "starter-009",
+      "wrong": [
+        "Azure Open AI",
+        "Azur Open AI",
+        "Azur OpenAI"
+      ],
+      "correct": "Azure OpenAI",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-010",
+      "wrong": [
+        "Microsoft Lern",
+        "Microsoft Learn's"
+      ],
+      "correct": "Microsoft Learn",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-011",
+      "wrong": [
+        "Microsoft Dreihundertfünfundsechzig",
+        "Microsoft 3 6 5",
+        "Microsoft365"
+      ],
+      "correct": "Microsoft 365",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-012",
+      "wrong": [
+        "Intra ID",
+        "Entra Id",
+        "Entra I D",
+        "Entre ID"
+      ],
+      "correct": "Entra ID",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-013",
+      "wrong": [
+        "Share Point",
+        "Sharepoint",
+        "Schär Point"
+      ],
+      "correct": "SharePoint",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-014",
+      "wrong": [
+        "Power Bi",
+        "Power B I",
+        "Power Bee Eye"
+      ],
+      "correct": "Power BI",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-015",
+      "wrong": [
+        "Power Automat",
+        "Power Automate's"
+      ],
+      "correct": "Power Automate",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-016",
+      "wrong": [
+        "Data Verse",
+        "Daten Verse"
+      ],
+      "correct": "Dataverse",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-017",
+      "wrong": [
+        "Azure AI Foundry",
+        "Azure A I Foundry",
+        "Azur AI Foundry"
+      ],
+      "correct": "Azure AI Foundry",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Microsoft"
+    },
+    {
+      "id": "starter-018",
+      "wrong": [
+        "L L M",
+        "Ellel Em",
+        "El El Em",
+        "LLMs"
+      ],
+      "correct": "LLM",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-019",
+      "wrong": [
+        "L L Ms",
+        "Ellel Ems"
+      ],
+      "correct": "LLMs",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-020",
+      "wrong": [
+        "K I",
+        "Ka I"
+      ],
+      "correct": "KI",
+      "lang": "de",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-021",
+      "wrong": [
+        "G P T",
+        "Gpt",
+        "Dschi Pi Ti",
+        "GBT"
+      ],
+      "correct": "GPT",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-022",
+      "wrong": [
+        "Chat GPT",
+        "Chat G P T",
+        "Chat-GPT",
+        "Chatt GPT",
+        "Chat Gpt"
+      ],
+      "correct": "ChatGPT",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-023",
+      "wrong": [
+        "Open AI",
+        "Open-AI",
+        "Open A I"
+      ],
+      "correct": "OpenAI",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-024",
+      "wrong": [
+        "Antropic",
+        "Anthropik",
+        "Anthropick"
+      ],
+      "correct": "Anthropic",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-025",
+      "wrong": [
+        "Claud",
+        "Klaud",
+        "Clod"
+      ],
+      "correct": "Claude",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": false,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI",
+      "note": "Kann bei englischem 'Cloud'/'Clod' stören – ggf. deaktivieren. Großschreibung wird nicht erzwungen (enforceCase=false)."
+    },
+    {
+      "id": "starter-026",
+      "wrong": [
+        "Dschemini",
+        "Geminy"
+      ],
+      "correct": "Gemini",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-027",
+      "wrong": [
+        "Mistrall",
+        "Mistrahl"
+      ],
+      "correct": "Mistral",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-028",
+      "wrong": [
+        "Hacking Face",
+        "Huggingface",
+        "Hugging-Face",
+        "Hugging Fase"
+      ],
+      "correct": "Hugging Face",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-029",
+      "wrong": [
+        "Transformers JS",
+        "Transformer JS",
+        "Transformers Punkt JS",
+        "Transformers dot JS"
+      ],
+      "correct": "Transformers.js",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-030",
+      "wrong": [
+        "Web GPU",
+        "Web-GPU",
+        "Web G P U"
+      ],
+      "correct": "WebGPU",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-031",
+      "wrong": [
+        "Web Assembly",
+        "Web-Assembly"
+      ],
+      "correct": "WebAssembly",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-032",
+      "wrong": [
+        "Onyx",
+        "Onix",
+        "Onnx",
+        "O N N X"
+      ],
+      "correct": "ONNX",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-033",
+      "wrong": [
+        "Wisper",
+        "Whisberg",
+        "Wisp er"
+      ],
+      "correct": "Whisper",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": false,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI",
+      "note": "Großschreibung wird nicht erzwungen (enforceCase=false)."
+    },
+    {
+      "id": "starter-034",
+      "wrong": [
+        "Quen",
+        "Kwen",
+        "Qwen's"
+      ],
+      "correct": "Qwen",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-035",
+      "wrong": [
+        "Lama",
+        "Llahma"
+      ],
+      "correct": "Llama",
+      "lang": "en",
+      "ignoreCase": true,
+      "enforceCase": false,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI",
+      "note": "Nur Englisch aktiv (deutsch 'Lama' ist ein Tier)."
+    },
+    {
+      "id": "starter-036",
+      "wrong": [
+        "R A G",
+        "Rag"
+      ],
+      "correct": "RAG",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": false,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI",
+      "note": "Kann englisches 'rag' stören."
+    },
+    {
+      "id": "starter-037",
+      "wrong": [
+        "Finetuning",
+        "Fine Tuning",
+        "Feintuning"
+      ],
+      "correct": "Fine-Tuning",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-038",
+      "wrong": [
+        "Prompt Engeneering",
+        "Promt Engineering"
+      ],
+      "correct": "Prompt Engineering",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "KI"
+    },
+    {
+      "id": "starter-039",
+      "wrong": [
+        "Git Hub",
+        "Get Hub",
+        "Gidhub",
+        "Git-Hub"
+      ],
+      "correct": "GitHub",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-040",
+      "wrong": [
+        "Git Hub Pages",
+        "GitHub Paijes",
+        "Github Pages"
+      ],
+      "correct": "GitHub Pages",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-041",
+      "wrong": [
+        "Git Hub Actions",
+        "Github Actions"
+      ],
+      "correct": "GitHub Actions",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-042",
+      "wrong": [
+        "Veet"
+      ],
+      "correct": "Vite",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung",
+      "note": "Wit/Vit bewusst nicht als Regel (echtes Wort); steht aber im Whisper-Prompt."
+    },
+    {
+      "id": "starter-043",
+      "wrong": [
+        "Type Script",
+        "Taip Skript",
+        "Typescript"
+      ],
+      "correct": "TypeScript",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-044",
+      "wrong": [
+        "Java Script",
+        "Java-Skript",
+        "Javascript",
+        "Java Skript"
+      ],
+      "correct": "JavaScript",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-045",
+      "wrong": [
+        "A P I",
+        "Ei Pi Ei"
+      ],
+      "correct": "API",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-046",
+      "wrong": [
+        "Jason",
+        "Dschäisen",
+        "J S O N"
+      ],
+      "correct": "JSON",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung",
+      "note": "'Jason' ist ein Vorname – bei Bedarf deaktivieren."
+    },
+    {
+      "id": "starter-047",
+      "wrong": [
+        "Indexed DB",
+        "Index DB",
+        "Indexed D B"
+      ],
+      "correct": "IndexedDB",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-048",
+      "wrong": [
+        "Kubernetis",
+        "Cuber Netis",
+        "Kuber Netes",
+        "Kubernetes's"
+      ],
+      "correct": "Kubernetes",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-049",
+      "wrong": [
+        "Dokker",
+        "Dockah"
+      ],
+      "correct": "Docker",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Entwicklung"
+    },
+    {
+      "id": "starter-050",
+      "wrong": [
+        "Mac OS",
+        "Mac O S",
+        "Mek OS"
+      ],
+      "correct": "macOS",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Apple"
+    },
+    {
+      "id": "starter-051",
+      "wrong": [
+        "I O S",
+        "IOS",
+        "Ai O Es"
+      ],
+      "correct": "iOS",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Apple"
+    },
+    {
+      "id": "starter-052",
+      "wrong": [
+        "I Phone",
+        "Ei Phone",
+        "Iphone"
+      ],
+      "correct": "iPhone",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Apple"
+    },
+    {
+      "id": "starter-053",
+      "wrong": [
+        "I Pad OS",
+        "iPad OS"
+      ],
+      "correct": "iPadOS",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Apple"
+    },
+    {
+      "id": "starter-054",
+      "wrong": [
+        "Swift UI",
+        "Swift U I"
+      ],
+      "correct": "SwiftUI",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Apple"
+    },
+    {
+      "id": "starter-055",
+      "wrong": [
+        "X Code",
+        "Ex Code",
+        "Xkode"
+      ],
+      "correct": "Xcode",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Apple"
+    },
+    {
+      "id": "starter-056",
+      "wrong": [
+        "Apple Intellijenz",
+        "Apple Intelligenz"
+      ],
+      "correct": "Apple Intelligence",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Apple"
+    },
+    {
+      "id": "starter-057",
+      "wrong": [
+        "Brain Speak",
+        "Brainspeak",
+        "Brain Spiek"
+      ],
+      "correct": "BrainSpeak",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Eigene Projekte"
+    },
+    {
+      "id": "starter-058",
+      "wrong": [
+        "Mobilbox",
+        "Mobile-Box",
+        "Mobil Box"
+      ],
+      "correct": "Mobile Box",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Eigene Projekte"
+    },
+    {
+      "id": "starter-059",
+      "wrong": [
+        "Think Different Think AI",
+        "Think different think AI",
+        "Think Different, Think AI"
+      ],
+      "correct": "Think Different. Think AI.",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Eigene Projekte"
+    },
+    {
+      "id": "starter-060",
+      "wrong": [
+        "think different ai punkt de",
+        "Think Different AI Punkt DE",
+        "thinkdifferentai punkt de"
+      ],
+      "correct": "thinkdifferentai.de",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Eigene Projekte"
+    },
+    {
+      "id": "starter-061",
+      "wrong": [
+        "Jens Scharnezki",
+        "Jens Scharnetski",
+        "Jens Scharnetzky",
+        "Jens Scharnetzski"
+      ],
+      "correct": "Jens Scharnetzki",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Personen"
+    },
+    {
+      "id": "starter-062",
+      "wrong": [
+        "Mark Zimmerman",
+        "Marc Zimmermann",
+        "Marc Zimmerman"
+      ],
+      "correct": "Mark Zimmermann",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Personen"
+    },
+    {
+      "id": "starter-063",
+      "wrong": [
+        "Heiße",
+        "Heyse"
+      ],
+      "correct": "heise",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Medien",
+      "note": "Kleinschreibung ist die Firmenschreibweise; 'Heiße' kann ein echtes Wort sein."
+    },
+    {
+      "id": "starter-064",
+      "wrong": [
+        "Mac and I",
+        "Mac und I",
+        "Mac & I",
+        "Mac Und Ei",
+        "Mac and i"
+      ],
+      "correct": "Mac & i",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Medien"
+    },
+    {
+      "id": "starter-065",
+      "wrong": [
+        "C T"
+      ],
+      "correct": "c't",
+      "lang": "*",
+      "ignoreCase": true,
+      "enforceCase": true,
+      "wholeWord": true,
+      "inPrompt": true,
+      "enabled": true,
+      "source": "starter",
+      "uses": 0,
+      "createdAt": "2026-12-14T00:00:00.000Z",
+      "lastUsedAt": null,
+      "category": "Medien",
+      "note": "'CT' allein bewusst nicht als Regel (mehrdeutig); steht im Whisper-Prompt."
+    }
+  ]
+}

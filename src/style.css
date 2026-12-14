@@ -426,3 +426,23 @@ a:focus-visible {
   margin-top: 10px;
   font-size: 0.9rem;
 }
+
+.doc-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+.downloads { list-style: none; margin: 10px 0 0; padding: 0; }
+.downloads li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.downloads a { color: var(--deep); font-family: ui-monospace, monospace; font-size: 0.9rem; text-underline-offset: 3px; }
+.downloads span { color: var(--muted); font-size: 0.9rem; }
+
+.doc { line-height: 1.55; overflow-wrap: anywhere; }
+.doc h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); line-height: 1.1; margin: 0 0 12px; }
+.doc h2 { margin: 28px 0 8px; font-size: 1.45rem; }
+.doc h3 { margin: 20px 0 6px; font-size: 1.15rem; }
+.doc a { color: var(--deep); text-underline-offset: 3px; }
+.doc blockquote { margin: 12px 0; padding: 4px 14px; border-left: 3px solid var(--copper); color: var(--muted); }
+.doc code { font-size: 0.88em; background: rgba(18, 53, 43, 0.07); padding: 1px 5px; border-radius: 5px; }
+.doc pre { margin: 12px 0; padding: 12px; overflow: auto; border-radius: 10px; background: #13281f; color: #e7f3ea; font-size: 0.8rem; line-height: 1.4; }
+.doc pre code { background: none; padding: 0; color: inherit; }
+.doc table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 12px 0; font-size: 0.9rem; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.doc th { background: var(--sage); }

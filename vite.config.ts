@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // `./` keeps dev and a plain static host working. GitHub Pages sets
@@ -28,5 +29,11 @@ export default defineConfig({
   },
   build: {
     target: "esnext",
+    rollupOptions: {
+      input: {
+        main: resolve(import.meta.dirname, "index.html"),
+        transkription: resolve(import.meta.dirname, "transkription/index.html"),
+      },
+    },
   },
 });
