@@ -292,6 +292,7 @@ async function onAsk(question: string): Promise<void> {
         if (!session) await connect();
         return result;
       },
+      routeWithModel: model?.device === "webgpu",
       generate: model
         ? (messages, maxNewTokens, onToken) => model.generate(messages, maxNewTokens, onToken)
         : null,

@@ -33,10 +33,17 @@ export const MODELS: ModelOption[] = [
     wasmMb: 750,
     gpuMb: 461,
   },
+  {
+    id: "onnx-community/Qwen2.5-1.5B-Instruct",
+    label: "Qwen2.5 1.5B (beste Qualität, WebGPU)",
+    note: "Beste Antworten, aber ein großer Download. Nur mit WebGPU sinnvoll, auf der CPU sehr langsam.",
+    wasmMb: 1500,
+    gpuMb: 1100,
+  },
 ];
 
-export const GPU_DEFAULT_ID = MODELS[2].id;
-export const CPU_DEFAULT_ID = MODELS[2].id;
+export const GPU_DEFAULT_ID = MODELS[3].id;
+export const CPU_DEFAULT_ID = MODELS[2].id; // Qwen 0.5B
 
 export type ChatTurn = {
   role: "system" | "user" | "assistant";

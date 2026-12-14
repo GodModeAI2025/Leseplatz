@@ -49,7 +49,7 @@ function detectLanguage(question: string): string | undefined {
 }
 
 function wantsCode(question: string): boolean {
-  return /code|beispiel|snippet|funktion|function|klasse|class|trigger/i.test(question);
+  return /code|beispiel|snippet/i.test(question);
 }
 
 export function fallbackRoute(tools: McpTool[], question: string): ToolRoute {
@@ -61,7 +61,10 @@ export function fallbackRoute(tools: McpTool[], question: string): ToolRoute {
     }
   }
 
-  if (wantsCode(question)) {
+  const howTo = question.trim().match(/^wie\s+(?:erstelle|erzeuge|lege|richte|konfiguriere)\s+ich\s+(.+?)[?.!\s]*$/i);
+  const searchOnly = howTo !== null;
+
+  if (!searchOnly && wantsCode(question)) {
     const codeTool = tools.find(
       (tool) => /code/i.test(tool.name) && propsOf(tool).includes("query"),
     );
@@ -79,7 +82,9 @@ export function fallbackRoute(tools: McpTool[], question: string): ToolRoute {
   if (!search) {
     throw new Error("Der Server hat kein Werkzeug mit einem Suchargument gemeldet.");
   }
-  return { name: search.name, args: { query: question }, source: "fallback" };
+  // Learn's search is semantic and strongest in English.
+  const query = howTo ? `how to create ${howTo[1]}` : question;
+  return { name: search.name, args: { query }, source: "fallback" };
 }
 
 function routerPrompt(tools: McpTool[]): string {
@@ -206,9 +211,28 @@ export function presentAnswer(answer: string, question: string, notes = ""): str
   if (asked && text.toLowerCase().startsWith(asked.toLowerCase())) {
     text = text.slice(asked.length).replace(/^[\s:?]+/, "");
   }
-  text = text.replace(/^(fragen?|notizen)\s*:\s*/i, "").trim();
+  text = text.replace(/^(fragen?|notizen)\s*:\s*/i, "");
+  text = text.replace(/```/g, "").replace(/\*\*/g, "").replace(/^\s*#+\s*/gm, "").trim();
   if (looksBroken(text, `${question}\n${notes}`)) return TOO_SMALL_HINT;
+  // Cut a sentence that the token limit broke off.
+  const end = Math.max(text.lastIndexOf("."), text.lastIndexOf("!"), text.lastIndexOf("?"));
+  if (end > 0) text = text.slice(0, end + 1);
   return text;
+}
+
+const GERMAN_WORDS = new Set(
+  "der die das den dem des ein eine einer einem und oder ist sind wird werden mit von für auf im in zu zur zum nicht auch als bei kann können dass wie wenn eine".split(" "),
+);
+const ENGLISH_WORDS = new Set(
+  "the a an and or is are was were be with of for on in to not also as at can that this it by from you your which".split(" "),
+);
+
+export function mostlyEnglish(text: string): boolean {
+  const tokens = words(text);
+  if (tokens.length < 6) return false;
+  const en = tokens.filter((w) => ENGLISH_WORDS.has(w)).length;
+  const de = tokens.filter((w) => GERMAN_WORDS.has(w)).length;
+  return en > de * 1.5 && en >= 3;
 }
 
 function clip(text: string, max: number): string {
@@ -229,17 +253,22 @@ function answerPrompt(question: string, hits: Hit[]): string {
   ].join("\n");
 }
 
+const ANSWER_SYSTEM =
+  "Antworte NUR auf Deutsch, in 2–4 ganzen Sätzen, ohne Markdown, nur anhand der Notizen. Beispiel: Frage 'Was ist X?' → 'X ist …'. Wiederhole weder Frage noch Notizen.";
+
 export async function askLearn(options: {
   question: string;
   tools: McpTool[];
   callTool: (name: string, args: Record<string, string>) => Promise<McpToolResult>;
   generate: Generate | null;
+  /** False skips the model's tool choice (CPU/WASM) and uses the fallback search. */
+  routeWithModel?: boolean;
   onStatus: (status: string) => void;
   onAnswerChunk: (chunk: string) => void;
 }): Promise<{ route: ToolRoute; hits: Hit[]; answer: string | null; answerError: string | null }> {
   const fallback = fallbackRoute(options.tools, options.question);
   let route = fallback;
-  if (options.generate) {
+  if (options.generate && options.routeWithModel !== false) {
     options.onStatus("Das Modell wählt ein Werkzeug …");
     try {
       const raw = await options.generate(
@@ -272,22 +301,27 @@ export async function askLearn(options: {
   try {
     let streamed = "";
     const prompt = answerPrompt(options.question, hits);
-    const answer = await options.generate(
+    const run = (userContent: string, stream: boolean) =>
+      options.generate!(
         [
-          {
-            role: "system",
-            content:
-              "Beantworte die Frage in 2–4 deutschen Sätzen nur anhand der Notizen. Wiederhole weder Frage noch Notizen.",
-          },
-          { role: "user", content: prompt },
+          { role: "system", content: ANSWER_SYSTEM },
+          { role: "user", content: userContent },
         ],
-        110,
-      (chunk) => {
-        streamed += chunk;
-        options.onAnswerChunk(streamed);
-      },
-    );
-    const raw = answer || streamed;
+        200,
+        stream
+          ? (chunk) => {
+              streamed += chunk;
+              options.onAnswerChunk(streamed);
+            }
+          : undefined,
+      );
+    let answer = (await run(prompt, true)) || streamed;
+    if (mostlyEnglish(answer)) {
+      options.onStatus("Antwort war Englisch, neuer Versuch auf Deutsch …");
+      streamed = "";
+      answer = (await run(`${prompt}\n\nAntworte jetzt auf Deutsch:`, true)) || streamed;
+    }
+    const raw = answer;
     return { route, hits, answer: presentAnswer(raw, options.question, prompt), answerError: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
