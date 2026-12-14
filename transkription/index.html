@@ -11,6 +11,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,560;0,9..144,650;1,9..144,560&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
+    <div id="boot" class="boot" role="status">Wird geladen …</div>
+    <noscript><p class="boot">Diese Seite braucht JavaScript. Bitte im Browser aktivieren.</p></noscript>
     <header class="mast">
       <nav class="topnav" aria-label="Seiten">
         <a href="%BASE_URL%">Leseplatz</a>
@@ -67,6 +69,7 @@
               <span>Suchen</span>
               <input id="dict-search" type="search" placeholder="Begriff oder Variante" />
             </label>
+            <p id="dict-warn" class="fine warn" role="status" hidden></p>
             <p id="dict-count" class="fine"></p>
             <ul id="dict-list" class="dict-list"></ul>
             <div class="button-row">
@@ -98,6 +101,7 @@
                 </select>
               </label>
             </div>
+            <p class="fine">Bitte die gesprochene Sprache wählen. Eine falsche Wahl führt dazu, dass Whisper übersetzt statt abschreibt.</p>
             <div id="drop" class="drop" tabindex="0">
               <p><strong>Audio- oder Videodatei</strong> hierher ziehen oder wählen (wav, mp3, m4a, mp4)</p>
               <button id="file-pick" class="ghost" type="button">Datei wählen</button>
@@ -114,6 +118,7 @@
               <div class="progress-track" aria-hidden="true"><div id="job-bar" class="progress-bar"></div></div>
             </div>
             <p id="input-status" class="fine" role="status">Bereit. Zuerst ein Modell laden.</p>
+            <p id="live-interim" class="interim" role="status" hidden></p>
             <audio id="player" controls hidden></audio>
             <p class="fine"><a id="save-audio" href="#" download="aufnahme.wav" hidden>Aufnahme als Datei speichern</a></p>
           </section>

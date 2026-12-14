@@ -28,7 +28,7 @@ export default defineConfig({
     format: "es",
   },
   build: {
-    target: "esnext",
+    target: ["es2022", "safari16.4"],
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, "index.html"),

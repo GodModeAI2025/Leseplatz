@@ -21,6 +21,7 @@ import {
   type DeviceKind,
 } from "./catalog";
 import type { LoadedModel } from "./model";
+import { installErrorBanner, markReady, store } from "./safe";
 
 const STORAGE_KEY = "leseplatz.modelId";
 
@@ -82,7 +83,7 @@ function setBusy(next: "load" | "ask" | null): void {
 }
 
 function renderCache(report: CacheReport): void {
-  cacheStatus.classList.remove("hit", "partial", "miss");
+  cacheStatus.classList.remove("hit", "partial", "miss", "unknown");
   cacheStatus.classList.add(report.state);
   const size = formatBytes(report.bytes);
   if (report.state === "hit") {
@@ -91,6 +92,8 @@ function renderCache(report: CacheReport): void {
       : `Im Cache · ${CACHE_NAME}`;
   } else if (report.state === "partial") {
     cacheStatus.textContent = "Unvollständig im Cache. Ein erneutes Laden setzt den Download fort.";
+  } else if (report.state === "unknown") {
+    cacheStatus.textContent = "Cache-Status unbekannt. Laden bleibt möglich.";
   } else {
     cacheStatus.textContent = `Nicht im Cache. Speicherort danach: Cache API (${CACHE_NAME}).`;
   }
@@ -277,7 +280,7 @@ async function onLoadModel(): Promise<void> {
         markCpuOptional();
       },
     );
-    localStorage.setItem(STORAGE_KEY, model.id);
+    store.set(STORAGE_KEY, model.id);
     modelStatus.textContent = `Geladen: ${model.label} auf ${loaded.device.toUpperCase()} (${loaded.dtype}).`;
     await refreshCache();
   } catch (error) {
@@ -376,7 +379,7 @@ async function onAsk(question: string): Promise<void> {
 }
 
 modelSelect.addEventListener("change", () => {
-  localStorage.setItem(STORAGE_KEY, modelSelect.value);
+  store.set(STORAGE_KEY, modelSelect.value);
   if (loaded && loaded.id !== modelSelect.value) {
     modelStatus.textContent = "Ein anderes Modell ist noch im Speicher. Laden tauscht es aus.";
   }
@@ -417,15 +420,23 @@ for (const chip of document.querySelectorAll<HTMLButtonElement>(".chip")) {
   });
 }
 
-void (async function start() {
-  const runtime = await describeRuntime();
-  device = runtime.device;
-  runtimeNote.textContent = runtime.message;
-  cpuOption.hidden = device === "webgpu";
+installErrorBanner();
+{
+  // UI first, with a CPU-safe default. Runtime and cache checks follow in the background.
+  const stored = store.get(STORAGE_KEY);
+  fillModels(stored || CPU_DEFAULT_ID);
   markCpuOptional();
-  const stored = localStorage.getItem(STORAGE_KEY);
-  const preferred = stored || (device === "webgpu" ? GPU_DEFAULT_ID : CPU_DEFAULT_ID);
-  fillModels(preferred);
-  await refreshCache();
-  await connect();
-})();
+  markReady();
+  void refreshCache();
+  void Promise.allSettled([
+    describeRuntime().then((runtime) => {
+      device = runtime.device;
+      runtimeNote.textContent = runtime.message;
+      cpuOption.hidden = device === "webgpu";
+      markCpuOptional();
+      if (!stored && device === "webgpu") fillModels(GPU_DEFAULT_ID);
+      return refreshCache();
+    }),
+    connect(),
+  ]);
+}

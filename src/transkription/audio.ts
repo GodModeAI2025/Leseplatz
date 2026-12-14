@@ -133,7 +133,13 @@ export class Recorder {
     }
     const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
     try {
+      if (!this.ctx.audioWorklet) throw new Error("AudioWorklet fehlt");
       await this.ctx.audioWorklet.addModule(url);
+    } catch (error) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      await this.ctx.close().catch(() => undefined);
+      this.ctx = null;
+      throw new Error(`Mikrofon-Aufnahme nicht möglich in diesem Browser (${error instanceof Error ? error.message : String(error)}). Bitte eine Datei hochladen.`);
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -196,6 +202,15 @@ export class Vad {
       this.total += frame.length;
     }
     return done;
+  }
+
+  /** Copy of the running segment so far, or null when nobody is speaking. */
+  snapshot(): { start: number; audio: Float32Array; seconds: number } | null {
+    if (!this.inSpeech || this.curLen < SAMPLE_RATE * 2) return null;
+    const audio = new Float32Array(this.curLen);
+    let at = 0;
+    for (const part of this.cur) { audio.set(part, at); at += part.length; }
+    return { start: this.startAt, audio, seconds: this.curLen / SAMPLE_RATE };
   }
 
   /** Ends the running segment, for example when recording stops. */

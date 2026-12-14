@@ -50,6 +50,7 @@ export interface Dict {
 
 // ---------------------------------------------------------------- Hilfen
 
+const HAS_LOOKBEHIND = (() => { try { new RegExp("(?<!a)b"); return true; } catch { return false; } })();
 const L = "\\p{L}\\p{N}_"; // Zeichen, die zu einem Wort gehören
 const nowIso = () => new Date().toISOString();
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -109,7 +110,7 @@ export function applyDictionary(raw: string, dict: Dict, lang: Lang | "auto" = "
   const alt = variants
     .map((v) => {
       const body = v.phrase.split(" ").map(escapeRe).join("\\s+");
-      const left = v.entry.wholeWord ? "(?<![" + L + "])" : "";
+      const left = v.entry.wholeWord && HAS_LOOKBEHIND ? "(?<![" + L + "])" : "";
       const right = v.entry.wholeWord ? "(?![" + L + "])" : "";
       return left + "(?:" + body + ")" + right;
     })
@@ -120,13 +121,25 @@ export function applyDictionary(raw: string, dict: Dict, lang: Lang | "auto" = "
   const hits: Hit[] = [];
   let out = "";
   let last = 0;
-  for (const m of raw.matchAll(re)) {
+  const leftOk = new RegExp("[" + L + "]", "u");
+  const found_ = (function* () {
+    if (HAS_LOOKBEHIND) { yield* raw.matchAll(re); return; }
+    // Fallback ohne Lookbehind (ältere Safari-Versionen): Wortanfang nachträglich prüfen
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(raw))) {
+      yield m;
+      if (m[0].length === 0) re.lastIndex++;
+    }
+  })();
+  for (const m of found_) {
     const found = m[0];
     const key = norm(found);
     let v = cs.get(key) ?? ci.get(key.toLowerCase());
     // Treffer, der nur wegen des i-Flags passte, aber zu einer case-sensitiven Regel gehört, ignorieren
     if (!v) continue;
     const start = m.index!;
+    if (!HAS_LOOKBEHIND && v.entry.wholeWord && start > 0 && leftOk.test(raw[start - 1])) continue;
     out += raw.slice(last, start);
     const outStart = out.length;
     out += v.entry.correct;
@@ -315,18 +328,46 @@ export function mergeDicts(base: Dict, incoming: Dict): Dict {
 // Empfehlung: Object Store "dict" mit einem einzigen Schlüssel "main" (ganzes Dict-Objekt).
 // Bei jeder Änderung speichern (debounced) und beim Start laden; ist nichts da, woerterbuch-start.json laden.
 
-const DB = "transkription", STORE = "dict";
-const open = () => new Promise<IDBDatabase>((res, rej) => {
-  const r = indexedDB.open(DB, 1);
-  r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-  r.onsuccess = () => res(r.result);
-  r.onerror = () => rej(r.error);
-});
-export async function loadDict(): Promise<Dict | null> {
-  const db = await open();
-  return new Promise((res, rej) => { const q = db.transaction(STORE).objectStore(STORE).get("main"); q.onsuccess = () => res((q.result as Dict) ?? null); q.onerror = () => rej(q.error); });
+const DB = "transkription", STORE = "dict", SESSIONS = "sessions";
+let dbPromise: Promise<IDBDatabase> | null = null;
+function open(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+  const attempt = new Promise<IDBDatabase>((res, rej) => {
+    const timer = setTimeout(() => rej(new Error("IndexedDB antwortet nicht")), 3000);
+    const done = <T,>(fn: (v: T) => void) => (v: T) => { clearTimeout(timer); fn(v); };
+    try {
+      const r = indexedDB.open(DB, 2);
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+        if (!db.objectStoreNames.contains(SESSIONS)) db.createObjectStore(SESSIONS);
+      };
+      r.onsuccess = done(() => res(r.result));
+      r.onerror = done(() => rej(r.error ?? new Error("IndexedDB nicht verfügbar")));
+      r.onblocked = done(() => rej(new Error("IndexedDB blockiert (anderer Tab offen?)")));
+    } catch (error) {
+      clearTimeout(timer);
+      rej(error);
+    }
+  });
+  dbPromise = attempt;
+  attempt.catch(() => { if (dbPromise === attempt) dbPromise = null; });
+  return attempt;
 }
-export async function saveDict(d: Dict): Promise<void> {
+function get<T>(store: string, key: string): Promise<T | null> {
+  return open().then((db) => new Promise<T | null>((res, rej) => { const q = db.transaction(store).objectStore(store).get(key); q.onsuccess = () => res((q.result as T) ?? null); q.onerror = () => rej(q.error); }));
+}
+function put(store: string, key: string, value: unknown): Promise<void> {
+  return open().then((db) => new Promise<void>((res, rej) => { const tx = db.transaction(store, "readwrite"); tx.objectStore(store).put(value, key); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }));
+}
+export const loadDict = (): Promise<Dict | null> => get<Dict>(STORE, "main");
+export const saveDict = (d: Dict): Promise<void> => put(STORE, "main", d);
+
+/** Gespeichertes Transkript (Rohwörter, lokale Korrekturen, Sprache, Modell). */
+export interface Session { words: unknown[]; overrides: unknown[]; lang: string; model: string; savedAt: string }
+export const loadSession = (): Promise<Session | null> => get<Session>(SESSIONS, "last");
+export const saveSession = (s: Session): Promise<void> => put(SESSIONS, "last", s);
+export async function clearSession(): Promise<void> {
   const db = await open();
-  return new Promise((res, rej) => { const tx = db.transaction(STORE, "readwrite"); tx.objectStore(STORE).put(d, "main"); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+  await new Promise<void>((res, rej) => { const tx = db.transaction(SESSIONS, "readwrite"); tx.objectStore(SESSIONS).delete("last"); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
 }

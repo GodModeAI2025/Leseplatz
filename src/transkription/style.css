@@ -41,3 +41,18 @@ input[type="text"], input[type="search"], textarea { width: 100%; font: inherit;
 @media (max-width: 860px) {
   .topnav { padding-top: 10px; }
 }
+
+[hidden] { display: none !important; }
+.interim { margin: 6px 0 0; color: #8a8a8a; font-style: italic; }
+@media (max-width: 640px) {
+  .layout { display: flex; flex-direction: column; }
+  .side, .desk { display: contents; }
+  #model-panel { order: 1; }
+  #input-panel { order: 2; }
+  #transcript-panel { order: 3; }
+  #export-panel { order: 4; }
+  #style-panel { order: 5; }
+  #dict-panel { order: 6; }
+}
+
+.warn { color: #9a3412; }

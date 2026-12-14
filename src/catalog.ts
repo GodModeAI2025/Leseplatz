@@ -1,3 +1,5 @@
+import { withTimeout } from "./safe";
+
 export const CACHE_NAME = "transformers-cache";
 
 export type DeviceKind = "webgpu" | "wasm";
@@ -56,7 +58,7 @@ export type RuntimeInfo = {
 };
 
 export type CacheReport = {
-  state: "hit" | "partial" | "miss";
+  state: "hit" | "partial" | "miss" | "unknown";
   bytes: number;
 };
 
@@ -90,6 +92,11 @@ function browserGpu(): GpuLike | undefined {
   return gpu;
 }
 
+const WASM_NO_GPU: RuntimeInfo = {
+  device: "wasm",
+  message: "WebGPU nicht nutzbar. Das Modell läuft ersatzweise über WASM auf der CPU. Das ist langsamer, die Seite bleibt benutzbar.",
+};
+
 export async function describeRuntime(): Promise<RuntimeInfo> {
   const gpu = browserGpu();
   if (!gpu) {
@@ -100,7 +107,8 @@ export async function describeRuntime(): Promise<RuntimeInfo> {
     };
   }
   try {
-    const adapter = await gpu.requestAdapter();
+    const adapter = await withTimeout<unknown | "timeout">(Promise.resolve().then(() => gpu.requestAdapter()), 2500, "timeout");
+    if (adapter === "timeout") return WASM_NO_GPU;
     if (!adapter) {
       return {
         device: "wasm",
@@ -113,16 +121,17 @@ export async function describeRuntime(): Promise<RuntimeInfo> {
       message: "WebGPU ist verfügbar. Die Inferenz läuft auf der Grafikkarte.",
     };
   } catch {
-    return {
-      device: "wasm",
-      message:
-        "WebGPU ließ sich nicht starten. Das Modell läuft ersatzweise über WASM auf der CPU.",
-    };
+    return WASM_NO_GPU;
   }
 }
 
 export async function inspectCache(modelId: string, dtype: DType): Promise<CacheReport> {
   if (!("caches" in globalThis)) return { state: "miss", bytes: 0 };
+  const unknown: CacheReport = { state: "unknown", bytes: 0 };
+  return withTimeout(inspectCacheNow(modelId, dtype), 3000, unknown);
+}
+
+async function inspectCacheNow(modelId: string, dtype: DType): Promise<CacheReport> {
   const cache = await caches.open(CACHE_NAME);
   const keys = await cache.keys();
   const needle = decodeURIComponent(modelId);

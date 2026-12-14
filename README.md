@@ -69,11 +69,13 @@ Unter `/Leseplatz/transkription/` liegt eine Spracherkennung, die komplett im Br
 - Lernendes Wörterbuch in IndexedDB: Wort anklicken, korrigieren, "Immer" oder "Nur hier". Export und Import als JSON.
 - Export: TXT, SRT, VTT, JSON, Markdown.
 - Schreibstile aus `modes.json` laufen nur mit WebGPU (Qwen2.5 1.5B). Ohne WebGPU gibt es nur "Original".
-- Live-Modus: Sprechpausen schneiden Abschnitte, jeder Abschnitt wird einzeln erkannt.
+- Live-Modus: Sprechpausen schneiden Abschnitte. Bei Dauersprechen erscheint alle neun Sekunden ein graues Zwischenergebnis. Sehr leise Abschnitte und typische Stille-Sätze („Untertitel …“, „Thanks for watching“) werden verworfen.
+- Das Transkript bleibt nach einem Reload erhalten (IndexedDB, ohne Audio). „Transkript leeren“ löscht es.
+- Start robust: Runtime-, Cache- und Datenbankprüfung haben Zeitlimits und laufen nach dem Aufbau der Seite. Hängt eine davon, bleibt die Seite benutzbar.
 - Bauanleitung und Hintergrund: `docs/transkription/ANLEITUNG.md`.
 - Tests: `npm test` (Wörterbuch und Schreibstile).
 
-Nicht enthalten: automatische Spracherkennung, Whisper-Startprompt, Sitzungen in IndexedDB. Whisper und Qwen konnten in der Entwicklungsumgebung nicht geladen werden (Hugging Face war gesperrt). Seitenaufbau, Wörterbuch und Worker-Start sind getestet, die Erkennungsqualität und die WebGPU-Pfade nicht.
+Safari/WebKit ließ sich hier nicht testen (Browser-Download gesperrt), getestet wurde mit Chromium und künstlich hängenden APIs. Nicht enthalten: automatische Spracherkennung, Whisper-Startprompt. Whisper und Qwen konnten in der Entwicklungsumgebung nicht geladen werden (Hugging Face war gesperrt). Seitenaufbau, Wörterbuch und Worker-Start sind getestet, die Erkennungsqualität und die WebGPU-Pfade nicht.
 
 ## CORS
 

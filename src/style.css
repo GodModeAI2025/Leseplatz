@@ -451,3 +451,5 @@ a:focus-visible {
 .topnav a { color: #d7c4ae; text-decoration: none; padding-bottom: 2px; }
 .topnav a[aria-current="page"], .topnav a:hover { color: #fff; border-bottom: 2px solid var(--copper); }
 
+
+.boot { margin: 0; padding: 12px 22px; text-align: center; color: var(--muted); }

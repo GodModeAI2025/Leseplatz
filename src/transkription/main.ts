@@ -4,11 +4,12 @@ import { describeRuntime } from "../catalog";
 import { AsrClient, type Device, type Lang, type Word } from "./asr.ts";
 import { Recorder, Vad, decodeFile, encodeWav, rms, SAMPLE_RATE } from "./audio.ts";
 import {
-  exportJson, importWordList, learnFromEdit, loadDict, mergeDicts, norm, parseDict, saveDict, stripEdgePunct,
+  clearSession, exportJson, importWordList, learnFromEdit, loadDict, loadSession, mergeDicts, saveSession, norm, parseDict, saveDict, stripEdgePunct,
   upsertRule, type Dict, type Entry,
 } from "./dictionary.ts";
 import { download, toJson, toMarkdown, toSrt, toTxt, toVtt } from "./export.ts";
-import { LLM_ID, LlmClient } from "./llm.ts";
+import { LlmClient } from "./llm.ts";
+import { installErrorBanner, markReady, store, withTimeout } from "../safe";
 import { runMode, type ModeDef, type ModesFile } from "./modes.ts";
 import { buildSegments, clock, plainText, type Override, type Seg } from "./transcript.ts";
 
@@ -20,6 +21,7 @@ const CACHE = "transformers-cache";
 const asr = new AsrClient();
 const llm = new LlmClient();
 let hasWebGpu = false;
+let storageOk = true;
 let dict: Dict;
 let words: Word[] = [];
 let overrides: Override[] = [];
@@ -32,21 +34,25 @@ let audioUrl = "";
 let activeJob: number | null = null;
 let rec: { recorder: Recorder; chunks: Float32Array[]; vad: Vad | null; startedAt: number } | null = null;
 
+const QUIET = 0.01; // RMS below this is treated as silence and not transcribed
+const INTERIM_EVERY = 9; // seconds of continuous speech between grey interim results
+let interimToken = 0;
 const lang = (): Lang => ($<HTMLSelectElement>("#lang").value === "en" ? "en" : "de");
 const say = (selector: string, text: string) => { $(selector).textContent = text; };
 
 // ---------------------------------------------------------------- models
-type AsrModel = { id: string; label: string; mb: number; note: string };
+type AsrModel = { id: string; label: string; mb: number; wasmMb?: number; note: string };
 const ASR_MODELS: AsrModel[] = [
-  { id: "onnx-community/whisper-base_timestamped", label: "Schnell: Whisper base", mb: 206, note: "Klein und schnell, bei Deutsch mittelmäßig." },
+  { id: "onnx-community/whisper-base_timestamped", label: "Schnell: Whisper base", mb: 206, wasmMb: 76, note: "Klein und schnell, bei Deutsch mittelmäßig." },
   { id: "onnx-community/whisper-small_timestamped", label: "Standard: Whisper small", mb: 586, note: "Deutlich besser bei Deutsch. Für WebGPU gedacht." },
   { id: "onnx-community/whisper-large-v3-turbo_timestamped", label: "Genau: Whisper large-v3-turbo", mb: 2900, note: "Sehr groß, kann das Speicherlimit des Browsers sprengen." },
 ];
 const selectedModel = () => ASR_MODELS.find((m) => m.id === $<HTMLSelectElement>("#asr-model").value) ?? ASR_MODELS[0];
 const device = (): Device => (hasWebGpu ? "webgpu" : "wasm");
 
-async function inspectCache(modelId: string): Promise<{ state: "hit" | "partial" | "miss"; bytes: number }> {
-  if (!("caches" in globalThis)) return { state: "miss", bytes: 0 };
+type CacheState = { state: "hit" | "partial" | "miss" | "unknown"; bytes: number };
+
+async function inspectCacheNow(modelId: string): Promise<CacheState> {
   const cache = await caches.open(CACHE);
   let bytes = 0, any = false, encoder = false, decoder = false;
   for (const request of await cache.keys()) {
@@ -60,15 +66,22 @@ async function inspectCache(modelId: string): Promise<{ state: "hit" | "partial"
   return { state: encoder && decoder ? "hit" : any ? "partial" : "miss", bytes };
 }
 
+function inspectCache(modelId: string): Promise<CacheState> {
+  if (!("caches" in globalThis)) return Promise.resolve({ state: "miss", bytes: 0 });
+  return withTimeout(inspectCacheNow(modelId), 3000, { state: "unknown", bytes: 0 });
+}
+
+const downloadMb = (m: AsrModel) => (!hasWebGpu && m.wasmMb ? m.wasmMb : m.mb);
+
 async function refreshCache(): Promise<void> {
   const model = selectedModel();
   const report = await inspectCache(model.id);
   const line = $("#asr-cache");
-  line.classList.remove("hit", "partial", "miss");
+  line.classList.remove("hit", "partial", "miss", "unknown");
   line.classList.add(report.state);
   const mb = report.bytes ? ` · ${Math.round(report.bytes / 1048576)} MB` : "";
   line.textContent =
-    report.state === "hit" ? `Im Cache${mb}` : report.state === "partial" ? "Unvollständig im Cache. Erneutes Laden setzt fort." : `Nicht im Cache. Download etwa ${model.mb} MB.`;
+    report.state === "hit" ? `Im Cache${mb}` : report.state === "partial" ? "Unvollständig im Cache. Erneutes Laden setzt fort." : report.state === "unknown" ? "Cache-Status unbekannt. Laden bleibt möglich." : `Nicht im Cache. Download etwa ${downloadMb(model)} MB.`;
   const cpuWarn = !hasWebGpu && model.id !== ASR_MODELS[0].id ? " Ohne WebGPU ist dieses Modell sehr langsam." : "";
   say("#asr-note", model.note + cpuWarn);
 }
@@ -82,12 +95,12 @@ async function loadAsr(): Promise<void> {
   $("#asr-progress").hidden = false;
   say("#asr-status", "");
   try {
-    void navigator.storage?.persist?.();
+    try { void navigator.storage?.persist?.(); } catch { /* ignore */ }
     const used = await asr.load(model.id, device(), {
       onProgress: (p) => { $<HTMLElement>("#asr-bar").style.width = `${p.percent}%`; say("#asr-label", p.label); },
       onNotice: (message) => say("#asr-status", message),
     });
-    localStorage.setItem("tr-model", model.id);
+    store.set("tr-model", model.id);
     say("#asr-status", `Bereit: ${model.label} auf ${used.toUpperCase()}.`);
     say("#input-status", "Modell bereit. Datei wählen oder Aufnahme starten.");
     await refreshCache();
@@ -118,7 +131,17 @@ function render(): void {
   requestAnimationFrame(() => { renderQueued = false; renderNow(); });
 }
 
+let sessionTimer = 0;
+function persistSession(): void {
+  if (!storageOk || !words.length) return;
+  clearTimeout(sessionTimer);
+  sessionTimer = window.setTimeout(() => {
+    void saveSession({ words, overrides, lang: lang(), model: asr.modelId || selectedModel().id, savedAt: new Date().toISOString() }).catch(() => undefined);
+  }, 800);
+}
+
 function renderNow(): void {
+  persistSession();
   segs = buildSegments(words, dict, lang(), overrides);
   const box = $("#transcript");
   box.classList.toggle("raw", showRaw);
@@ -258,6 +281,9 @@ $("#view-toggle").addEventListener("click", () => {
 });
 $("#clear-transcript").addEventListener("click", () => {
   words = []; overrides = []; selection = null; currentAudio = null;
+  clearTimeout(sessionTimer);
+  void clearSession().catch(() => undefined);
+  setInterim("");
   $("#editor").hidden = true;
   $("#retry").hidden = true;
   render();
@@ -284,7 +310,27 @@ function setAudio(blob: Blob): void {
   save.hidden = blob.type !== "audio/wav";
 }
 
+const HALLUCINATIONS = [
+  /wir sehen uns im n(ä|ae)chsten video/, /untertitel/, /vielen dank f(ü|ue)rs? zuschauen/, /danke f(ü|ue)rs? zuschauen/,
+  /bis zum n(ä|ae)chsten mal/, /vielen dank f(ü|ue)r( ihre| eure)? aufmerksamkeit/, /thanks? for watching/, /thank you for watching/,
+  /subtitles? by/, /please subscribe/, /see you (in the )?next/, /amara\.org/, /copyright/,
+];
+/** Whisper invents these phrases for silence or noise. Only short batches are dropped. */
+function isHallucination(batch: Word[]): boolean {
+  if (batch.length > 14) return false;
+  const text = batch.map((w) => w.raw).join(" ").toLowerCase().replace(/[^\p{L}\p{N} .]+/gu, " ").replace(/\s+/g, " ").trim();
+  if (!text) return true;
+  return HALLUCINATIONS.some((re) => re.test(text));
+}
+
+function setInterim(text: string): void {
+  const line = $("#live-interim");
+  line.textContent = text;
+  line.hidden = !text;
+}
+
 function pushWords(incoming: Word[], done?: number, total?: number): void {
+  if (isHallucination(incoming)) { if (done !== undefined && total) $<HTMLElement>("#job-bar").style.width = `${Math.min(100, (done / total) * 100)}%`; return; }
   words.push(...incoming);
   if (done !== undefined && total) $<HTMLElement>("#job-bar").style.width = `${Math.min(100, (done / total) * 100)}%`;
   render();
@@ -350,6 +396,7 @@ async function startCapture(live: boolean): Promise<void> {
   const recorder = new Recorder();
   const vad = live ? new Vad() : null;
   const state = { recorder, chunks: [] as Float32Array[], vad, startedAt: Date.now() };
+  let pending = 0, lastInterimAt = 0;
   words = []; overrides = []; selection = null; currentAudio = null;
   $("#editor").hidden = true;
   render();
@@ -357,7 +404,27 @@ async function startCapture(live: boolean): Promise<void> {
     await recorder.start((chunk) => {
       state.chunks.push(chunk);
       $<HTMLElement>("#meter-bar").style.width = `${Math.min(100, rms(chunk) * 400)}%`;
-      if (vad) for (const seg of vad.push(chunk)) asr.transcribe(seg.audio, lang(), seg.start, (w) => pushWords(w));
+      if (!vad) return;
+      for (const seg of vad.push(chunk)) {
+        interimToken++;
+        setInterim("");
+        if (rms(seg.audio) < QUIET) continue;
+        pending++;
+        const job = asr.transcribe(seg.audio, lang(), seg.start, (w) => pushWords(w));
+        void job.finished.catch(() => undefined).finally(() => { pending--; });
+      }
+      const snap = vad.snapshot();
+      if (snap && snap.seconds - lastInterimAt >= INTERIM_EVERY && pending === 0 && rms(snap.audio) >= QUIET) {
+        lastInterimAt = snap.seconds;
+        pending++;
+        const token = interimToken;
+        let text = "";
+        const job = asr.transcribe(snap.audio, lang(), snap.start, (w) => { text += (text ? " " : "") + w.map((x) => x.raw).join(" "); });
+        void job.finished
+          .then(() => { if (token === interimToken && text && !isHallucination([{ raw: text, start: 0, end: 0 }])) setInterim(`… ${text.trim()}`); })
+          .catch(() => undefined)
+          .finally(() => { pending--; });
+      } else if (!snap) lastInterimAt = 0;
     });
   } catch (error) {
     say("#input-status", error instanceof Error ? error.message : String(error));
@@ -390,7 +457,9 @@ async function stopCapture(): Promise<void> {
   setAudio(encodeWav(audio));
   if (state.vad) {
     const last = state.vad.flush();
-    if (last) asr.transcribe(last.audio, lang(), last.start, (w) => pushWords(w));
+    interimToken++;
+    setInterim("");
+    if (last && rms(last.audio) >= QUIET) asr.transcribe(last.audio, lang(), last.start, (w) => pushWords(w));
     currentAudio = audio;
     $("#retry").hidden = false;
     say("#input-status", `Live beendet (${clock(total / SAMPLE_RATE)}).`);
@@ -556,7 +625,8 @@ function showStyle(): void {
   const run = $<HTMLButtonElement>("#style-run");
   const needsGpu = !!mode?.usesLLM && !hasWebGpu;
   run.disabled = needsGpu;
-  const style = styleList().find((s) => s.id === activeMode)!;
+  const style = styleList().find((s) => s.id === activeMode);
+  if (!style) { out.classList.add("empty"); out.textContent = "Schreibstile werden geladen …"; run.disabled = true; return; }
   const cached = results.get(style.key);
   const current = hash(plainText(segs, true));
   out.classList.toggle("empty", !cached);
@@ -604,8 +674,8 @@ async function runStyle(): Promise<void> {
 $("#style-run").addEventListener("click", () => void runStyle());
 $("#style-stop").addEventListener("click", () => abort?.abort());
 $("#style-copy").addEventListener("click", () => {
-  const style = styleList().find((s) => s.id === activeMode)!;
-  const text = results.get(style.key)?.text ?? "";
+  const style = styleList().find((s) => s.id === activeMode);
+  const text = (style && results.get(style.key)?.text) || "";
   if (text) void navigator.clipboard?.writeText(text);
 });
 for (const id of ["#style-lang", "#style-density", "#custom-name", "#custom-text"]) $(id).addEventListener("change", showStyle);
@@ -615,39 +685,87 @@ $("#asr-load").addEventListener("click", () => void loadAsr());
 $("#asr-clear").addEventListener("click", () => void clearAsrCache());
 $("#asr-model").addEventListener("change", () => void refreshCache());
 
-void (async function start() {
-  const runtime = await describeRuntime();
-  hasWebGpu = runtime.device === "webgpu";
-  say("#asr-runtime", runtime.message);
-  const select = $<HTMLSelectElement>("#asr-model");
-  for (const model of ASR_MODELS) select.append(new Option(model.label, model.id));
-  const stored = localStorage.getItem("tr-model");
-  select.value = ASR_MODELS.some((m) => m.id === stored) ? stored! : hasWebGpu ? ASR_MODELS[1].id : ASR_MODELS[0].id;
-  if (!hasWebGpu) say("#asr-head-note", "Ohne WebGPU läuft Whisper base auf der CPU, das ist langsam. Schreibstile brauchen WebGPU.");
-  await refreshCache();
-
+async function loadStarterAndDict(): Promise<void> {
   try {
-    dict = (await loadDict()) ?? (await fetchStarter());
-    if (!dict.entries.length) dict = await fetchStarter();
+    const stored = await withTimeout<Dict | null | "timeout">(loadDict(), 3500, "timeout");
+    if (stored === "timeout") throw new Error("IndexedDB antwortet nicht");
+    dict = stored && stored.entries.length ? stored : await fetchStarter();
     void saveDict(dict).catch(() => undefined);
+    storageOk = true;
   } catch (error) {
-    dict = { schema: "transkription-woerterbuch/v1", name: "Mein Wörterbuch", updatedAt: new Date().toISOString(), entries: [] };
-    say("#dict-count", error instanceof Error ? error.message : String(error));
+    storageOk = false;
+    try {
+      dict = await fetchStarter();
+    } catch (inner) {
+      dict = { schema: "transkription-woerterbuch/v1", name: "Mein Wörterbuch", updatedAt: new Date().toISOString(), entries: [] };
+      say("#dict-count", inner instanceof Error ? inner.message : String(inner));
+    }
+    say("#dict-warn", "Wörterbuch wird in diesem Browser nicht gespeichert. Bitte regelmäßig exportieren.");
+    $("#dict-warn").hidden = false;
+    void error;
   }
   renderDict();
+}
 
+async function loadModes(): Promise<void> {
   try {
     const response = await fetch(`${DATA}modes.json`);
     if (!response.ok) throw new Error(`modes.json nicht ladbar (${response.status})`);
     cfg = (await response.json()) as ModesFile;
     const example = (cfg as unknown as { customModes?: Array<{ name: string; instructions: string }> }).customModes?.[0];
     if (example) { $<HTMLInputElement>("#custom-name").value = example.name; $<HTMLTextAreaElement>("#custom-text").value = example.instructions; }
-    say("#style-status", "");
   } catch (error) {
     say("#style-status", error instanceof Error ? error.message : String(error));
   }
   renderTabs();
   showStyle();
+}
+
+async function restoreSession(): Promise<void> {
+  if (!storageOk) return;
+  try {
+    const saved = await withTimeout(loadSession(), 3000, null);
+    if (!saved || !Array.isArray(saved.words) || !saved.words.length) return;
+    words = saved.words as Word[];
+    overrides = (saved.overrides as Override[]) ?? [];
+    if (saved.lang === "en" || saved.lang === "de") $<HTMLSelectElement>("#lang").value = saved.lang;
+    render();
+    $("#retry").hidden = true;
+    say("#input-status", `Transkript vom ${new Date(saved.savedAt).toLocaleString("de-DE")} wiederhergestellt. Das Audio ist nicht gespeichert.`);
+  } catch { /* ignore */ }
+}
+
+async function checkRuntime(): Promise<void> {
+  const runtime = await describeRuntime();
+  hasWebGpu = runtime.device === "webgpu";
+  say("#asr-runtime", runtime.message);
+  const select = $<HTMLSelectElement>("#asr-model");
+  if (!store.get("tr-model")) select.value = hasWebGpu ? ASR_MODELS[1].id : ASR_MODELS[0].id;
+  if (!hasWebGpu) say("#asr-head-note", "Ohne WebGPU läuft Whisper base auf der CPU, das ist langsam. Schreibstile brauchen WebGPU.");
+  showStyle();
+  await refreshCache();
+}
+
+installErrorBanner();
+{
+  // Render the UI first. Everything that can hang (GPU adapter, Cache API, IndexedDB) runs afterwards.
+  const select = $<HTMLSelectElement>("#asr-model");
+  for (const model of ASR_MODELS) select.append(new Option(model.label, model.id));
+  const stored = store.get("tr-model");
+  select.value = ASR_MODELS.some((m) => m.id === stored) ? stored! : ASR_MODELS[0].id;
+  say("#asr-runtime", "Laufzeit wird geprüft …");
+  say("#asr-cache", "Cache wird geprüft …");
+  say("#asr-note", selectedModel().note);
+  dict = { schema: "transkription-woerterbuch/v1", name: "Mein Wörterbuch", updatedAt: new Date().toISOString(), entries: [] };
+  renderDict();
+  renderTabs();
+  showStyle();
   render();
-  void LLM_ID;
-})();
+  markReady();
+  void (async () => {
+    await loadStarterAndDict();
+    await restoreSession();
+    render();
+  })();
+  void Promise.allSettled([loadModes(), checkRuntime()]);
+}
