@@ -350,12 +350,17 @@ a:focus-visible {
 .excerpt {
   margin: 0;
   color: #3d4b43;
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
+
+.excerpt p { margin: 0 0 6px; }
+.excerpt .excerpt-head { font-weight: 600; margin-top: 8px; }
+.excerpt .excerpt-row { margin-bottom: 2px; }
+.excerpt code { font-size: 0.86em; }
+.excerpt a { color: var(--deep); text-underline-offset: 3px; }
+
+.tools details { margin-top: 4px; font-size: 0.86rem; }
+.tools summary { cursor: pointer; color: var(--deep); }
+.tools details p { display: block; -webkit-line-clamp: unset; margin: 4px 0 0; }
 
 .hit pre {
   margin: 8px 0 0;
@@ -396,6 +401,14 @@ a:focus-visible {
   .layout {
     grid-template-columns: 1fr;
   }
+
+  /* Phone: model, question and results first, tool list last. */
+  .side,
+  .desk { display: contents; }
+  .panel + .panel { margin-top: 0; }
+  #model-panel { order: 1; }
+  .desk > * { order: 2; }
+  #mcp-panel { order: 3; }
 
   .mast-inner { padding-bottom: 64px; }
 

@@ -1,3 +1,4 @@
+import { renderExcerpt, firstSentence } from "./markdown";
 import { askLearn, type Hit, type ToolRoute } from "./ask";
 import {
   LEARN_MCP_URL,
@@ -28,6 +29,7 @@ const modelSelect = document.querySelector<HTMLSelectElement>("#model-select")!;
 const modelNote = document.querySelector<HTMLElement>("#model-note")!;
 const cpuOption = document.querySelector<HTMLElement>("#cpu-option")!;
 const cpuSummary = document.querySelector<HTMLInputElement>("#cpu-summary")!;
+const modelHeadNote = document.querySelector<HTMLElement>("#model-head-note")!;
 const cacheStatus = document.querySelector<HTMLElement>("#cache-status")!;
 const progress = document.querySelector<HTMLElement>("#progress")!;
 const progressBar = document.querySelector<HTMLElement>("#progress-bar")!;
@@ -123,9 +125,19 @@ function renderTools(tools: McpTool[]): void {
     const item = document.createElement("li");
     const title = document.createElement("h3");
     title.textContent = tool.name;
+    const { first, rest } = firstSentence(tool.description || "");
     const copy = document.createElement("p");
-    copy.textContent = tool.description || "Keine Beschreibung.";
+    copy.textContent = first || "Keine Beschreibung.";
     item.append(title, copy);
+    if (rest) {
+      const more = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Mehr";
+      const body = document.createElement("p");
+      body.textContent = rest;
+      more.append(summary, body);
+      item.append(more);
+    }
     toolList.append(item);
   }
 }
@@ -145,6 +157,13 @@ async function connect(): Promise<void> {
     mcpStatus.textContent = `Keine Verbindung: ${message}`;
     renderTools([]);
   }
+}
+
+function markCpuOptional(): void {
+  if (device === "webgpu") return;
+  loadButton.textContent = "Modell laden (auf der CPU optional)";
+  modelHeadNote.textContent =
+    "Ohne WebGPU ist das Modell optional: Die Seite zeigt auch so die besten Treffer.";
 }
 
 function renderRoute(route: ToolRoute, onCpu: boolean): void {
@@ -192,9 +211,15 @@ function renderHits(hits: Hit[]): void {
       article.append(meta);
     }
     if (hit.excerpt) {
-      const excerpt = document.createElement("p");
+      const excerpt = document.createElement("div");
       excerpt.className = "excerpt";
-      excerpt.textContent = hit.excerpt.length > 900 ? `${hit.excerpt.slice(0, 900)}…` : hit.excerpt;
+      const clipped = hit.excerpt.length > 900;
+      renderExcerpt(excerpt, clipped ? hit.excerpt.slice(0, 900) : hit.excerpt, hit.title);
+      if (clipped) {
+        const more = document.createElement("p");
+        more.textContent = "…";
+        excerpt.append(more);
+      }
       article.append(excerpt);
     }
     if (hit.code) {
@@ -249,6 +274,7 @@ async function onLoadModel(): Promise<void> {
         runtimeNote.textContent = notice;
         device = "wasm";
         cpuOption.hidden = false;
+        markCpuOptional();
       },
     );
     localStorage.setItem(STORAGE_KEY, model.id);
@@ -395,6 +421,7 @@ void (async function start() {
   device = runtime.device;
   runtimeNote.textContent = runtime.message;
   cpuOption.hidden = device === "webgpu";
+  markCpuOptional();
   const stored = localStorage.getItem(STORAGE_KEY);
   const preferred = stored || (device === "webgpu" ? GPU_DEFAULT_ID : CPU_DEFAULT_ID);
   fillModels(preferred);

@@ -1,4 +1,5 @@
 import { cleanModelText, type ChatTurn } from "./catalog";
+import { stripMarkdown } from "./markdown";
 import type { McpTool, McpToolResult } from "./mcp";
 
 export type Hit = {
@@ -87,9 +88,13 @@ export function englishQuery(question: string): string {
   let text = question.trim().replace(/[?!]+$/, "");
   let prefix = "";
   let suffix = "";
+  const create = text.match(/^wie\s+(?:erstelle|erzeuge|lege)\s+ich\s+(.+?)(?:\s+an)?$/i);
   const what = text.match(/^was\s+(?:ist|sind|bedeutet)\s+(.+)$/i);
   const works = text.match(/^wie\s+funktioniert\s+(.+)$/i);
-  if (what) {
+  if (create) {
+    prefix = "quickstart create ";
+    text = create[1];
+  } else if (what) {
     prefix = "what is ";
     text = what[1];
   } else if (works) {
@@ -266,6 +271,10 @@ export function presentAnswer(answer: string, question: string, notes = ""): str
     text = text.slice(asked.length).replace(/^[\s:?]+/, "");
   }
   text = text.replace(/^(fragen?|notizen)\s*:\s*/i, "");
+  // The model sometimes continues with the prompt's own labels. Cut there.
+  const echo = text.search(/\b(?:fragen?|notizen)\s*:/i);
+  if (echo > 0) text = text.slice(0, echo);
+  text = text.replace(/\s*-{3,}\s*/g, " ");
   text = text
     .replace(/```[a-z#+]*[ \t]*/gi, "")
     .replace(/^\s*(?:bash|sh|shell|powershell|json|yaml|xml|sql|python|csharp|typescript|javascript)\s*$/gim, "")
@@ -300,7 +309,7 @@ function clip(text: string, max: number): string {
 
 function answerPrompt(question: string, hits: Hit[]): string {
   const blocks = hits.slice(0, 3).map((hit) => {
-    const body = clip(hit.excerpt || hit.code || "", 220);
+    const body = clip(stripMarkdown(hit.excerpt || hit.code || ""), 220);
     return `- ${hit.title}: ${body}`;
   });
   return [

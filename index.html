@@ -6,7 +6,7 @@
     <title>Leseplatz: Sprachmodell im Browser und MCP</title>
     <meta
       name="description"
-      content="Ein kleines Sprachmodell im Browser stellt Fragen an den Microsoft-Learn-MCP-Server."
+      content="Fragen an die Microsoft-Learn-Dokumentation über MCP, direkt aus dem Browser, mit optionaler Zusammenfassung durch ein Sprachmodell."
     />
     <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,8 +28,9 @@
           </div>
         </div>
         <p class="lede">
-          Ein kleines Sprachmodell läuft in diesem Tab. Ihre Frage geht über das Model
-          Context Protocol direkt aus dem Browser an die Microsoft-Learn-Dokumentation.
+          Stellen Sie Ihre Frage an die Microsoft-Learn-Dokumentation. Sie geht über das Model
+          Context Protocol direkt aus dem Browser an den öffentlichen Server. Mit WebGPU fasst
+          ein Sprachmodell in diesem Tab die Treffer zusammen.
         </p>
       </div>
     </header>
@@ -37,10 +38,10 @@
     <div class="sheet">
       <main class="layout">
         <div class="side">
-          <section class="panel" aria-labelledby="model-heading">
+          <section class="panel" id="model-panel" aria-labelledby="model-heading">
             <header class="panel-head">
               <h2 id="model-heading">Modell</h2>
-              <p>Gewichte einmal laden. Der Browser behält sie in der Cache API.</p>
+              <p id="model-head-note">Gewichte einmal laden. Der Browser behält sie in der Cache API.</p>
             </header>
             <p id="runtime-note" class="note">Laufzeit wird geprüft …</p>
             <label class="field">
@@ -62,11 +63,11 @@
             <p id="model-status" class="fine" role="status"></p>
             <label id="cpu-option" class="check" hidden>
               <input id="cpu-summary" type="checkbox" />
-              <span>Trotzdem mit CPU-Modell zusammenfassen</span>
+              <span>Trotzdem mit CPU-Modell zusammenfassen: langsam (mehrere Minuten) und oft ungenau</span>
             </label>
           </section>
 
-          <section class="panel" aria-labelledby="mcp-heading">
+          <section class="panel" id="mcp-panel" aria-labelledby="mcp-heading">
             <header class="panel-head">
               <h2 id="mcp-heading">Microsoft Learn</h2>
               <p>Öffentlicher MCP-Server, Streamable HTTP, ohne Anmeldung.</p>
@@ -87,8 +88,9 @@
             <header class="panel-head">
               <h2>Frage</h2>
               <p>
-                Zuerst läuft der Werkzeugaufruf. Ist ein Modell geladen, schreibt es danach eine
-                Antwort, die nur diese Treffer verwendet.
+                Die Frage geht an Microsoft Learn. Mit WebGPU und geladenem Modell folgt eine
+                Zusammenfassung, die nur diese Treffer verwendet. Ohne WebGPU zeigt die Seite
+                nur die besten Treffer.
               </p>
             </header>
             <div class="chips" role="group" aria-label="Beispielfragen">
