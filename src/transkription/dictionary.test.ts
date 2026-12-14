@@ -6,19 +6,19 @@ const d = parseDict(readFileSync(new URL("../../public/transkription/woerterbuch
 console.log("Starter-Einträge:", d.entries.length);
 
 // 1. Lernen aus Korrektur
-const raw = "Wir arbeiten bei Encore in Karlsruhe an dem Model Context Protokoll.";
-const edited = "Wir arbeiten bei EnBW in Karlsruhe an dem Model Context Protocol.";
+const raw = "Wir arbeiten bei Akme in Karlsruhe an dem Model Context Protokoll.";
+const edited = "Wir arbeiten bei Acme in Karlsruhe an dem Model Context Protocol.";
 const c = learnFromEdit(raw, edited);
 console.log(c);
-assert.deepEqual(c.map((x) => x.wrong + "->" + x.correct), ["Encore->EnBW", "Protokoll->Protocol"]);
+assert.deepEqual(c.map((x) => x.wrong + "->" + x.correct), ["Akme->Acme", "Protokoll->Protocol"]);
 
 // 2. Regel anlegen & anwenden
 const u = emptyDict();
-upsertRule(u, "Encore", "EnBW");
-upsertRule(u, "En BW", "EnBW");
+upsertRule(u, "Akme", "Acme");
+upsertRule(u, "A Cme", "Acme");
 assert.equal(u.entries.length, 1);
-assert.equal(applyDictionary("Das ist encore, nicht Encoreb.", u).text, "Das ist EnBW, nicht Encoreb.");
-assert.equal(applyDictionary("Bei En   BW", u).text, "Bei EnBW");
+assert.equal(applyDictionary("Das ist akme, nicht Akmeb.", u).text, "Das ist Acme, nicht Akmeb.");
+assert.equal(applyDictionary("Bei A   Cme", u).text, "Bei Acme");
 // Umlaute / ganze Wörter
 upsertRule(u, "Mueller", "Müller");
 assert.equal(applyDictionary("Herr Mueller und Muellerin", u).text, "Herr Müller und Muellerin");
@@ -26,11 +26,11 @@ assert.equal(applyDictionary("Herr Mueller und Muellerin", u).text, "Herr Mülle
 const k = emptyDict(); upsertRule(k, "a b", "c d"); upsertRule(k, "c d", "e f");
 assert.equal(applyDictionary("a b und c d", k).text, "c d und e f");
 // Widerspruch: neue Regel gewinnt
-upsertRule(u, "Encore", "Encore Energie");
-assert.equal(applyDictionary("Encore", u).text, "Encore Energie");
+upsertRule(u, "Akme", "Akme Energie");
+assert.equal(applyDictionary("Akme", u).text, "Akme Energie");
 
 // 3. Starter-Glossar
-const r = applyDictionary("Bei Encore und En B W nutzen wir Co-Pilot, Azur Open AI und den M C P Server in Karlsruhe.", d, "de");
+const r = applyDictionary("Bei Akme und En B W nutzen wir Co-Pilot, Azur Open AI und den M C P Server in Karlsruhe.", d, "de");
 console.log(r.text);
 // 4. Prompt
 console.log(buildPrompt(d, "de"));

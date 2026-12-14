@@ -4,38 +4,6 @@
   "updatedAt": "2026-12-14T00:00:00.000Z",
   "entries": [
     {
-      "id": "starter-001",
-      "wrong": [
-        "Encore",
-        "En BW",
-        "N B W",
-        "NBW",
-        "Enbw",
-        "ENBW",
-        "En B W",
-        "Embeweh",
-        "Ehn Be We",
-        "E BW",
-        "E B W",
-        "E-BW",
-        "Embe-W",
-        "Embe W",
-        "Enbeweh"
-      ],
-      "correct": "EnBW",
-      "lang": "*",
-      "ignoreCase": true,
-      "enforceCase": true,
-      "wholeWord": true,
-      "inPrompt": true,
-      "enabled": true,
-      "source": "starter",
-      "uses": 0,
-      "createdAt": "2026-12-14T00:00:00.000Z",
-      "lastUsedAt": null,
-      "category": "Firma"
-    },
-    {
       "id": "starter-002",
       "wrong": [
         "Karls Ruhe",

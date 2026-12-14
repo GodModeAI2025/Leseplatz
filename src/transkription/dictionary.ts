@@ -15,7 +15,7 @@ export interface Entry {
   id: string;
   /** Falsch erkannte Schreibweisen / Phrasen (auch mehrere Wörter), z. B. ["Encore", "En BW"] */
   wrong: string[];
-  /** Richtige Schreibweise, wird exakt so eingesetzt, z. B. "EnBW" */
+  /** Richtige Schreibweise, wird exakt so eingesetzt, z. B. "Acme" */
   correct: string;
   /** Sprache, für die die Regel gilt; "*" = immer */
   lang: Lang;
@@ -23,7 +23,7 @@ export interface Entry {
   ignoreCase: boolean;
   /**
    * BrainSpeak-Prinzip ("Wörter"): Die richtige Schreibweise selbst wird ebenfalls case-insensitiv gesucht
-   * und in genau dieser Schreibung erzwungen ("enbw" -> "EnBW"). Standard true.
+   * und in genau dieser Schreibung erzwungen ("acme" -> "Acme"). Standard true.
    * Ein Eintrag mit leerer wrong-Liste ist also eine reine Wortliste wie in BrainSpeak.
    */
   enforceCase: boolean;
@@ -166,7 +166,7 @@ const tokenize = (s: string) => norm(s).split(" ").filter(Boolean);
  * Vergleicht den Rohtext des Modells mit dem vom Nutzer bearbeiteten Text (Wort-Diff per LCS)
  * und liefert Lernvorschläge: zusammenhängende ersetzte Wortgruppen (1–4 Wörter) → Kandidaten.
  * Reine Zeichensetzungsänderungen und Ein-Zeichen-Wörter werden ignoriert.
- * Reine Groß-/Kleinschreibungsänderungen sind erlaubt ("enbw" -> "EnBW").
+ * Reine Groß-/Kleinschreibungsänderungen sind erlaubt ("acme" -> "Acme").
  */
 export function learnFromEdit(rawText: string, editedText: string, maxWords = 4): Candidate[] {
   const a = tokenize(rawText);

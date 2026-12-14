@@ -12,24 +12,24 @@ const ch = chunkText(long); assert.ok(ch.length > 1 && ch.every((c) => c.length 
 assert.deepEqual(chunkText("Kurz."), ["Kurz."]);
 
 // Wortliste wie BrainSpeak: Schreibweise erzwingen
-const w = emptyDict(); importWordList(w, "EnBW\nAnthropic, Claude"); assert.equal(applyDictionary("bei enbw und anthropic", w).text, "bei EnBW und Anthropic");
+const w = emptyDict(); importWordList(w, "Acme\nAnthropic, Claude"); assert.equal(applyDictionary("bei acme und anthropic", w).text, "bei Acme und Anthropic");
 
 // Prompts
 const ctx: any = { cfg, dict, outputLanguage: "de", generate: async (m: any) => { calls.push(m); return fake; } };
-const calls: any[] = []; let fake = "Hallo 😀 bei encore";
+const calls: any[] = []; let fake = "Hallo 😀 bei akme";
 const m = (id: string) => cfg.modes.find((x) => x.id === id)!;
 console.log(buildSystem(m("polished"), ctx).slice(-260));
 assert.ok(buildSystem(m("emoji"), ctx).includes("Add emojis moderately (about one emoji per sentence)."));
 assert.ok(!buildSystem(m("facts"), ctx).includes("Proper nouns")); // wie BrainSpeak: Facts/Meeting ohne Vokabelzeile
 assert.ok(buildSystem(m("facts"), ctx).includes("No personal relevance filter"));
 (async () => {
-  assert.equal(await runMode(m("raw"), "  Das ist encore  ", ctx), "Das ist EnBW");
-  assert.equal(await runMode(m("emoji"), "x", ctx), "Hallo 😀 bei EnBW");
+  assert.equal(await runMode(m("raw"), "  Das ist akme  ", ctx), "Das ist Acme");
+  assert.equal(await runMode(m("emoji"), "x", ctx), "Hallo 😀 bei Acme");
   fake = "kein emoji"; calls.length = 0;
   await assert.rejects(runMode(m("emoji"), "x", ctx)); assert.equal(calls.length, 2); // Retry
   assert.equal(mergeSections(["### Key points\n- a\n### Action items\n- [ ] x", "### Key points\n- b"], m("meeting").sectionTitles!),
     "### Key points\n- a\n- b\n\n### Action items\n- [ ] x");
-  fake = "### Key points\n- Encore plant";
-  const r = await runMode(m("meeting"), "Original text", ctx); assert.ok(r.startsWith("### Key points\n- EnBW plant") && r.endsWith("Original text"));
+  fake = "### Key points\n- Akme plant";
+  const r = await runMode(m("meeting"), "Original text", ctx); assert.ok(r.startsWith("### Key points\n- Acme plant") && r.endsWith("Original text"));
   console.log("MODES OK");
 })();
