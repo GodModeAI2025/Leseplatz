@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Leseplatz — Sprachmodell im Browser und MCP</title>
+    <meta
+      name="description"
+      content="Ein kleines Sprachmodell im Browser stellt Fragen an den Microsoft-Learn-MCP-Server."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,560;0,9..144,650;1,9..144,560&family=Outfit:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="mast">
+      <div class="mast-inner">
+        <div class="brand">
+          <img src="/favicon.svg" width="42" height="42" alt="" />
+          <div>
+            <p class="kicker">Im Browser, ohne Server-Modell</p>
+            <h1>Leseplatz</h1>
+          </div>
+        </div>
+        <p class="lede">
+          Ein kleines Sprachmodell läuft vollständig in diesem Tab. Die Frage geht an die
+          offizielle Microsoft-Learn-Dokumentation — über das Model Context Protocol, direkt
+          aus dem Browser.
+        </p>
+      </div>
+    </header>
+
+    <div class="sheet">
+      <main class="layout">
+        <div class="side">
+          <section class="panel" aria-labelledby="model-heading">
+            <header class="panel-head">
+              <h2 id="model-heading">Modell</h2>
+              <p>Gewichte einmal laden. Der Browser behält sie in der Cache API.</p>
+            </header>
+            <p id="runtime-note" class="note">Laufzeit wird geprüft …</p>
+            <label class="field">
+              <span>Modell wählen</span>
+              <select id="model-select"></select>
+            </label>
+            <p id="model-note" class="fine"></p>
+            <p id="cache-status" class="cache-line">Cache wird geprüft …</p>
+            <div id="progress" class="progress" hidden>
+              <div class="progress-track" aria-hidden="true">
+                <div id="progress-bar" class="progress-bar"></div>
+              </div>
+              <p id="progress-label" class="fine"></p>
+            </div>
+            <div class="button-row">
+              <button id="load-button" class="primary" type="button">Modell laden</button>
+              <button id="clear-button" class="ghost" type="button">Cache leeren</button>
+            </div>
+            <p id="model-status" class="fine" role="status"></p>
+          </section>
+
+          <section class="panel" aria-labelledby="mcp-heading">
+            <header class="panel-head">
+              <h2 id="mcp-heading">Microsoft Learn</h2>
+              <p>Öffentlicher MCP-Server, Streamable HTTP, ohne Anmeldung.</p>
+            </header>
+            <p class="endpoint"><code id="endpoint"></code></p>
+            <p id="mcp-status" class="note" role="status">Verbinde …</p>
+            <div class="button-row">
+              <button id="mcp-retry" class="ghost" type="button">Erneut verbinden</button>
+            </div>
+            <h3 class="subhead">Werkzeuge</h3>
+            <p class="fine">Namen und Beschreibungen kommen bei jedem Verbindungsaufbau von <code>tools/list</code>.</p>
+            <ul id="tool-list" class="tools"></ul>
+          </section>
+        </div>
+
+        <div class="desk">
+          <form id="ask-form" class="panel ask">
+            <header class="panel-head">
+              <h2>Frage</h2>
+              <p>
+                Zuerst der Werkzeugaufruf, danach — wenn ein Modell geladen ist — eine Antwort,
+                die nur diese Treffer verwendet.
+              </p>
+            </header>
+            <div class="chips" role="group" aria-label="Beispielfragen">
+              <button class="chip" type="button" data-question="Was sind Deployment Slots bei Azure App Service?">
+                Deployment Slots
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-question="Zeig ein TypeScript-Beispiel für einen HTTP-Trigger in Azure Functions."
+              >
+                TypeScript-Beispiel
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-question="Wie funktioniert der Microsoft Learn MCP Server?"
+              >
+                Learn-MCP-Server
+              </button>
+            </div>
+            <label class="field">
+              <span>Ihre Frage</span>
+              <textarea
+                id="question"
+                name="question"
+                rows="5"
+                required
+                placeholder="Was möchten Sie in Microsoft Learn nachschlagen?"
+              ></textarea>
+            </label>
+            <div class="button-row">
+              <button class="primary" id="ask-button" type="submit">Fragen</button>
+              <p class="fine">Eingabetaste sendet, Umschalt+Eingabe macht eine neue Zeile.</p>
+            </div>
+          </form>
+
+          <section id="result-panel" class="panel results" hidden aria-live="polite">
+            <p id="status-line" class="note">Bereit.</p>
+            <h2>Werkzeugaufruf</h2>
+            <p id="route-line" class="route"></p>
+            <h2>Antwort des Modells</h2>
+            <div id="answer" class="answer"></div>
+            <p id="answer-note" class="fine"></p>
+            <h2>Treffer von Microsoft Learn</h2>
+            <div id="hits"></div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="colophon">
+        <p>
+          Die Treffer kommen live von learn.microsoft.com. Das Modell sieht nur die gekürzten
+          Auszüge und kann sie falsch zusammenfassen. Maßgeblich sind Titel, Link und Text der Treffer.
+        </p>
+        <nav class="legal" aria-label="Rechtliches">
+          <span>© 2026 Mark Zimmermann</span>
+          <a href="https://godmodeai2025.github.io/MarkZimmermann/" target="_blank" rel="noopener">Impressum</a>
+        </nav>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

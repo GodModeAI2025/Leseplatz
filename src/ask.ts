@@ -1,0 +1,269 @@
+import { cleanModelText, type ChatTurn } from "./catalog";
+import type { McpTool, McpToolResult } from "./mcp";
+
+export type Hit = {
+  title: string;
+  url?: string;
+  excerpt?: string;
+  code?: string;
+  language?: string;
+};
+
+export type ToolRoute = {
+  name: string;
+  args: Record<string, string>;
+  source: "model" | "fallback";
+};
+
+type Generate = (
+  messages: ChatTurn[],
+  maxNewTokens: number,
+  onToken?: (chunk: string) => void,
+) => Promise<string>;
+
+const LANGUAGE_HINTS: Array<[RegExp, string]> = [
+  [/\btypescript\b|\bts\b/i, "typescript"],
+  [/\bjavascript\b|\bjs\b/i, "javascript"],
+  [/\bpython\b/i, "python"],
+  [/\bc#\b|\bcsharp\b/i, "csharp"],
+  [/\bpowershell\b/i, "powershell"],
+  [/\bjava\b/i, "java"],
+  [/\bgolang\b|\bgo\b/i, "go"],
+  [/\brust\b/i, "rust"],
+  [/\bsql\b/i, "sql"],
+  [/\bphp\b/i, "php"],
+  [/\bruby\b/i, "ruby"],
+  [/\bc\+\+\b|\bcpp\b/i, "cpp"],
+];
+
+function propsOf(tool: McpTool): string[] {
+  return Object.keys(tool.inputSchema?.properties ?? {});
+}
+
+function requiredOf(tool: McpTool): string[] {
+  return tool.inputSchema?.required ?? [];
+}
+
+function detectLanguage(question: string): string | undefined {
+  return LANGUAGE_HINTS.find(([pattern]) => pattern.test(question))?.[1];
+}
+
+function wantsCode(question: string): boolean {
+  return /code|beispiel|snippet|funktion|function|klasse|class|trigger/i.test(question);
+}
+
+export function fallbackRoute(tools: McpTool[], question: string): ToolRoute {
+  const url = question.match(/https:\/\/learn\.microsoft\.com\/\S+/)?.[0];
+  if (url) {
+    const fetchTool = tools.find((tool) => propsOf(tool).includes("url"));
+    if (fetchTool) {
+      return { name: fetchTool.name, args: { url: url.replace(/[)\].,]+$/, "") }, source: "fallback" };
+    }
+  }
+
+  if (wantsCode(question)) {
+    const codeTool = tools.find(
+      (tool) => /code/i.test(tool.name) && propsOf(tool).includes("query"),
+    );
+    if (codeTool) {
+      const args: Record<string, string> = { query: question };
+      const language = detectLanguage(question);
+      if (language && propsOf(codeTool).includes("language")) args.language = language;
+      return { name: codeTool.name, args, source: "fallback" };
+    }
+  }
+
+  const search =
+    tools.find((tool) => /search/i.test(tool.name) && !/code/i.test(tool.name) && propsOf(tool).includes("query")) ??
+    tools.find((tool) => propsOf(tool).includes("query"));
+  if (!search) {
+    throw new Error("Der Server hat kein Werkzeug mit einem Suchargument gemeldet.");
+  }
+  return { name: search.name, args: { query: question }, source: "fallback" };
+}
+
+function routerPrompt(tools: McpTool[]): string {
+  const lines = tools.map((tool) => {
+    const required = new Set(requiredOf(tool));
+    const args = propsOf(tool)
+      .map((name) => (required.has(name) ? name : `${name}?`))
+      .join(", ");
+    return `- ${tool.name}(${args || "keine"})`;
+  });
+  return [
+    "Choose exactly one tool. Reply with JSON only, no markdown.",
+    '{"tool":"<name>","arguments":{...}}',
+    "Write search queries in English.",
+    "Use a tool that takes url only when the question contains a documentation URL.",
+    "Use a code tool only when the user wants a code sample.",
+    "Otherwise use the documentation search tool.",
+    "Tools:",
+    ...lines,
+  ].join("\n");
+}
+
+export function parseRoute(raw: string, tools: McpTool[]): ToolRoute | null {
+  const text = cleanModelText(raw);
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const record = parsed as { tool?: unknown; name?: unknown; arguments?: unknown };
+  const name = typeof record.tool === "string" ? record.tool : typeof record.name === "string" ? record.name : "";
+  const tool = tools.find((item) => item.name === name);
+  if (!tool || !record.arguments || typeof record.arguments !== "object" || Array.isArray(record.arguments)) {
+    return null;
+  }
+  const args: Record<string, string> = {};
+  for (const [key, value] of Object.entries(record.arguments as Record<string, unknown>)) {
+    if (typeof value === "string" && value.trim()) args[key] = value.trim();
+  }
+  for (const key of requiredOf(tool)) {
+    if (!args[key]) return null;
+  }
+  if (propsOf(tool).includes("query") && !args.query && requiredOf(tool).includes("query")) return null;
+  if (propsOf(tool).includes("query") && !args.query && !propsOf(tool).includes("url")) return null;
+  return { name, args, source: "model" };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function hitFromUnknown(value: unknown): Hit | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const description = asString(record.description);
+  const content = asString(record.content) || asString(record.excerpt);
+  const code = asString(record.codeSnippet) || asString(record.code);
+  const url = asString(record.contentUrl) || asString(record.url) || asString(record.link);
+  const language = asString(record.language);
+  const title =
+    asString(record.title) ||
+    (description ? description.slice(0, 110) : undefined) ||
+    "Treffer";
+  const excerpt = content || (code ? description : description);
+  if (!title && !excerpt && !code) return null;
+  return { title, url, excerpt, code, language };
+}
+
+export function hitsFromResult(result: McpToolResult): Hit[] {
+  const structured = asRecord(result.structuredContent);
+  const structuredResults = structured?.results;
+  if (Array.isArray(structuredResults)) {
+    return structuredResults.map(hitFromUnknown).filter((hit): hit is Hit => hit !== null);
+  }
+  const text = result.content?.find((block) => block.type === "text")?.text?.trim() ?? "";
+  if (!text) return [];
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    const record = asRecord(parsed);
+    const list = Array.isArray(parsed) ? parsed : record && Array.isArray(record.results) ? record.results : null;
+    if (list) return list.map(hitFromUnknown).filter((hit): hit is Hit => hit !== null);
+  } catch {
+    // Fetch returns markdown rather than a JSON list.
+  }
+  const heading = text.match(/^#\s+(.+)$/m)?.[1]?.trim();
+  return [{ title: heading || "Dokument", excerpt: text }];
+}
+
+export function presentAnswer(answer: string, question: string): string {
+  let text = cleanModelText(answer);
+  const asked = question.trim();
+  if (asked && text.toLowerCase().startsWith(asked.toLowerCase())) {
+    text = text.slice(asked.length).replace(/^[\s:?]+/, "");
+  }
+  text = text.replace(/^(notizen|deutsche antwort)\s*:\s*/i, "");
+  const trimmed = text.trim();
+  return trimmed || cleanModelText(answer);
+}
+
+function clip(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
+}
+
+function answerPrompt(question: string, hits: Hit[]): string {
+  const blocks = hits.slice(0, 3).map((hit) => {
+    const body = clip(hit.excerpt || hit.code || "", 220);
+    return `- ${hit.title}: ${body}`;
+  });
+  return [
+    `Frage: ${question}`,
+    "",
+    "Notizen:",
+    blocks.join("\n") || "(keine)",
+    "",
+    "Deutsche Antwort:",
+  ].join("\n");
+}
+
+export async function askLearn(options: {
+  question: string;
+  tools: McpTool[];
+  callTool: (name: string, args: Record<string, string>) => Promise<McpToolResult>;
+  generate: Generate | null;
+  onStatus: (status: string) => void;
+  onAnswerChunk: (chunk: string) => void;
+}): Promise<{ route: ToolRoute; hits: Hit[]; answer: string | null; answerError: string | null }> {
+  const fallback = fallbackRoute(options.tools, options.question);
+  let route = fallback;
+  if (options.generate) {
+    options.onStatus("Das Modell wählt ein Werkzeug …");
+    try {
+      const raw = await options.generate(
+        [
+          { role: "system", content: routerPrompt(options.tools) },
+          { role: "user", content: options.question },
+        ],
+        80,
+      );
+      const parsed = parseRoute(raw, options.tools);
+      if (parsed) route = parsed;
+    } catch (error) {
+      console.warn("Werkzeugwahl", error);
+    }
+  }
+
+  options.onStatus(`Frage ${route.name} …`);
+  const result = await options.callTool(route.name, route.args);
+  if (result.isError) {
+    const text = result.content?.find((block) => block.type === "text")?.text;
+    throw new Error(text || "Das Werkzeug hat einen Fehler gemeldet.");
+  }
+  const hits = hitsFromResult(result);
+
+  if (!options.generate) {
+    return { route, hits, answer: null, answerError: null };
+  }
+
+  options.onStatus("Das Modell schreibt eine Antwort …");
+  try {
+    let streamed = "";
+      const answer = await options.generate(
+        [{ role: "user", content: answerPrompt(options.question, hits) }],
+        110,
+      (chunk) => {
+        streamed += chunk;
+        options.onAnswerChunk(streamed);
+      },
+    );
+    const raw = answer || streamed;
+    return { route, hits, answer: presentAnswer(raw, options.question), answerError: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { route, hits, answer: null, answerError: message };
+  }
+}
