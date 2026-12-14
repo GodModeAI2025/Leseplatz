@@ -325,3 +325,14 @@ body.modal-open { overflow: hidden; }
   button.ghost, select, textarea, input[type="text"], input[type="search"], .radio { border-width: 2px; }
 }
 .legal { align-items: center; } .colophon { padding: 8px 0 0; }
+
+/* Overflow fix: grid and flex children may shrink, the tab strip scrolls inside its own box */
+.layout > *, .panel, .panel > *, .panel-head, .row > *, main, section { min-width: 0; }
+.panel { max-width: 100%; }
+.tabs { max-width: 100%; min-width: 0; }
+html, body { max-width: 100%; overflow-x: clip; }
+
+/* 44 px hit areas for checkboxes */
+.hit { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -7px 0 -7px -10px; cursor: pointer; flex: none; }
+.check { display: flex; align-items: center; min-height: 44px; }
+#cpu-option { min-height: 44px; }

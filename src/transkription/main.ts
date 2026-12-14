@@ -666,7 +666,10 @@ function renderDict(): void {
       dict.entries = dict.entries.filter((e) => e !== entry);
       persistDict(); render();
     });
-    item.append(check, what, edit, del);
+    const hit = document.createElement("label");
+    hit.className = "hit";
+    hit.append(check);
+    item.append(hit, what, edit, del);
     list.append(item);
   }
 }

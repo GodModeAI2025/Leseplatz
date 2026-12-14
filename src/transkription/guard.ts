@@ -60,3 +60,17 @@ export function pickDtype(hasShaderF16: boolean, userAgent: string): "q4" | "q4f
   const safari = /Safari\//.test(userAgent) && !/Chrome\/|Chromium\/|Edg\/|OPR\//.test(userAgent);
   return hasShaderF16 && !safari ? "q4f16" : "q4";
 }
+
+/** Cuts a lead-in line such as "Hier ist die Übersetzung:" and wrapping quotes off the start of a model answer. */
+export function stripPreamble(text: string): string {
+  let out = text.trim();
+  const lead = /^(?:(?:hier\s+(?:ist|sind)|gerne|natürlich|klar|sicher|ok(?:ay)?|here\s+(?:is|are)|sure|certainly|of course)\b[^\n]{0,80}?:|(?:überarbeiteter?|fertiger?|korrigierter?|übersetzter?|umformulierter?)\s+(?:text|beitrag|post|version)\s*:|(?:übersetzung|ergebnis|zusammenfassung|antwort|output|result|translation)\s*:)\s*/i;
+  for (let i = 0; i < 2; i++) {
+    const next = out.replace(lead, "");
+    if (next === out) break;
+    out = next.trim();
+  }
+  const quoted = /^["„“»](.+)["“”«]$/s.exec(out);
+  if (quoted && !/["„“”»«]/.test(quoted[1])) out = quoted[1].trim();
+  return out;
+}

@@ -93,8 +93,7 @@ async function generate(id: number, messages: Msg[], upper: number, kind = "rewr
   const output = await generator(messages, {
     max_new_tokens: maxNewTokens,
     do_sample: false,
-    repetition_penalty: 1.2,
-    no_repeat_ngram_size: 4,
+    repetition_penalty: 1.05,
     streamer,
     stopping_criteria: stopper,
   });

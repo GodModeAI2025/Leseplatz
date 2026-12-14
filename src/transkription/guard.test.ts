@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { cutRunaway, hasLoop, isBadOutput, pickDtype, repetitionStart, tokenBudget, tooLong } from "./guard.ts";
+import { stripPreamble, cutRunaway, hasLoop, isBadOutput, pickDtype, repetitionStart, tokenBudget, tooLong } from "./guard.ts";
 import { buildSystem, chunkText, relevantTerms, runMode, type Generate, type ModesFile, type RunCtx } from "./modes.ts";
 import { parseDict, upsertRule } from "./dictionary.ts";
 
@@ -57,6 +57,29 @@ const dictation = "ähm also wir treffen uns am Dienstag um zehn Uhr bei akme. I
 assert.ok(chunkText(dictation, 600).length === 1);
 assert.ok(chunkText(dictation.repeat(8), 600).every((c) => c.length <= 600));
 assert.ok(chunkText(dictation.repeat(8), 1200).every((c) => c.length <= 1200));
+
+// ---- lead-ins are cut
+assert.equal(stripPreamble("Hier ist die Übersetzung:\nWir treffen uns am Donnerstag."), "Wir treffen uns am Donnerstag.");
+assert.equal(stripPreamble("Hier ist der überarbeitete Text: Wir treffen uns."), "Wir treffen uns.");
+assert.equal(stripPreamble("Here is the text:\n\nWe meet."), "We meet.");
+assert.equal(stripPreamble("„Wir treffen uns.“"), "Wir treffen uns.");
+assert.equal(stripPreamble("Hier ist es sehr schön, sagt er."), "Hier ist es sehr schön, sagt er.");
+assert.equal(stripPreamble("Wir treffen uns am Donnerstag."), "Wir treffen uns am Donnerstag.");
+
+// ---- word list: instruction wording, 1.5B only
+const withTerm = (large: boolean) => buildSystem(mode("polished"), { ...base, outputLanguage: "de", largeModel: large }, "wir sprechen mit akme");
+assert.ok(!withTerm(false).includes("Acme") && !withTerm(false).includes("Wörter genau"));
+assert.ok(withTerm(true).includes("Schreibe diese Wörter genau so, wenn sie im Text vorkommen: Acme."));
+
+// ---- sample dictation with fillers and a self-correction, both model profiles
+const sample = "Ähm also, wir treffen uns am Dienstag, nein Donnerstag um zehn Uhr, halt im Büro.";
+for (const [chunkChars, largeModel] of [[600, false], [1200, true]] as const) {
+  const seen: string[] = [];
+  const gen: Generate = async (msgs) => { seen.push(msgs[0].content); return "Hier ist der überarbeitete Text:\nWir treffen uns am Donnerstag um 10 Uhr im Büro."; };
+  const out = await runMode(mode("polished"), sample, { cfg, dict, outputLanguage: "de", generate: gen, chunkChars, largeModel });
+  assert.equal(out, "Wir treffen uns am Donnerstag um 10 Uhr im Büro.");
+  assert.ok(seen[0].startsWith("Du wandelst") && !seen[0].includes("Hier ist"));
+}
 
 (async () => {
   const run = async (id: string, gen: (calls: number, input: string) => string, extra: Partial<RunCtx> = {}) => {

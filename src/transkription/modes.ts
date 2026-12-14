@@ -5,7 +5,7 @@
  * (transformers.js / WebLLM, im Web Worker!).
  */
 import { applyDictionary, type Dict } from "./dictionary.ts";
-import { isBadOutput } from "./guard.ts";
+import { isBadOutput, stripPreamble } from "./guard.ts";
 
 export interface ModeDef {
   id: string; name: { de: string; en: string }; usesLLM: boolean; kind: string;
@@ -102,8 +102,10 @@ export function buildSystem(mode: ModeDef, ctx: RunCtx, chunk = ""): string {
   if (suffix) s += fill(suffix, vars);
   if (mode.usesPersona && mode.personaSuffix && (vars.persona || mode.id === "facts")) s += fill(mode.personaSuffix, vars);
   if (mode.webOutputFormat) s += mode.webOutputFormat;                           // Web-Anpassung statt @Generable
-  if (mode.appendVocabulary && vars.vocabulary) {
-    s += fill(german ? "\n\nDiese Namen genau so schreiben: {{vocabulary}}." : (mode.vocabularySuffix ?? ""), vars);
+  // The 0.5B model treats the word list as content to write about, so only the 1.5B model gets it
+  // (the dictionary is applied to the result afterwards anyway).
+  if (mode.appendVocabulary && vars.vocabulary && ctx.largeModel) {
+    s += fill(german ? "\n\nSchreibe diese Wörter genau so, wenn sie im Text vorkommen: {{vocabulary}}." : (mode.vocabularySuffix ?? ""), vars);
   }
   return s;
 }
@@ -122,9 +124,9 @@ async function runChunk(mode: ModeDef, chunk: string, ctx: RunCtx, depth = 0): P
   const ask = (tpl: string) =>
     ctx.generate([{ role: "system", content: system }, { role: "user", content: fill(tpl, { language: lang, chunk }) }],
       { maxNewTokens: upper, signal: ctx.signal, kind: mode.kind, inputText: chunk, onNotice: ctx.onNotice });
-  let out = (await ask(userTpl)).trim();
+  let out = stripPreamble(await ask(userTpl));
   if (mode.requiresVisibleEmoji && !hasEmoji(out) && retryTpl && !isBadOutput(out, chunk)) {   // wie EmojiMode: ein Reparaturversuch
-    out = (await ask(retryTpl)).trim();
+    out = stripPreamble(await ask(retryTpl));
     if (!hasEmoji(out)) throw new Error("Emoji-Modus: Modell lieferte kein Emoji");
   }
   const summary = mode.kind === "summary" || mode.kind === "extract";
