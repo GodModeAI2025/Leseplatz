@@ -13,7 +13,7 @@ export type Lang = "*" | "de" | "en";
 
 export interface Entry {
   id: string;
-  /** Falsch erkannte Schreibweisen / Phrasen (auch mehrere Wörter), z. B. ["Encore", "En BW"] */
+  /** Falsch erkannte Schreibweisen / Phrasen (auch mehrere Wörter), z. B. ["Akme"] */
   wrong: string[];
   /** Richtige Schreibweise, wird exakt so eingesetzt, z. B. "Acme" */
   correct: string;

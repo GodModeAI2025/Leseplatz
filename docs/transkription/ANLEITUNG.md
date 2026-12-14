@@ -104,7 +104,7 @@ Prompt-Länge: `buildPrompt()` begrenzt auf 600 Zeichen (≈ <224 Token), priori
 
 - Kopfbereich: Modellwahl + Status („Nicht geladen / Lädt 63 % / Im Cache · 586 MB / Aufwärmen / Bereit“), Gerät (WebGPU/WASM) sichtbar, Sprachwahl, Button „Modell laden“, „Cache leeren“.
 - Aufnahme-/Upload-Bereich (4.2), Fortschritt, Abbrechen.
-- **Transkript-Ansicht:** Segmente mit Zeitstempel (klickbar → Audio springt dorthin, falls Audio vorhanden), Wörter einzeln anklickbar (Abschnitt 6.3), Korrigiertes (durch Regel ersetzt) dezent markiert (z. B. Punktunterstreichung, Tooltip „Regel: Encore → EnBW“). Schalter „Roh / Korrigiert“.
+- **Transkript-Ansicht:** Segmente mit Zeitstempel (klickbar → Audio springt dorthin, falls Audio vorhanden), Wörter einzeln anklickbar (Abschnitt 6.3), Korrigiertes (durch Regel ersetzt) dezent markiert (z. B. Punktunterstreichung, Tooltip „Regel: Akme → Acme“). Schalter „Roh / Korrigiert“.
 - **Schreibstile-Panel** (Abschnitt 7–8): Tabs *Original · Überarbeitet · Ruhig · Emoji · Zusammenfassung · Fakten · Eigene*, Ausgabesprache, Emoji-Dichte, Neu erzeugen, Kopieren.
 - **Wörterbuch-Panel:** Liste (Suche, Filter), Eintrag bearbeiten/aktivieren/löschen, Statistik (`uses`), Import/Export JSON, Import einer **Wortliste** (eine Zeile oder Komma-getrennt, wie BrainSpeaks „Wörter“), „Starter-Glossar zurücksetzen“.
 - **Export:** TXT (mit/ohne Zeitstempel), **SRT** (und optional VTT), JSON (rohe + korrigierte Segmente, Wörter, Regeltreffer), Markdown (inkl. Schreibstil-Ergebnisse). Kopieren in die Zwischenablage. Exportiert wird immer der *korrigierte* Text.
@@ -115,13 +115,13 @@ Prompt-Länge: `buildPrompt()` begrenzt auf 600 Zeichen (≈ <224 Token), priori
 ## 6. Das lernende Wörterbuch
 
 ### 6.1 Ausrichtung an BrainSpeak („Wörter“)
-BrainSpeak hat (VocabularyTab.swift, VocabularySpelling.swift) eine **einfache Wortliste „Proper Nouns“** (z. B. „Anthropic, Claude, BrainSpeak“, „EnBW“): jedes Wort in seiner richtigen Schreibweise. Es wird (1) nach der Spracherkennung auf das Transkript angewendet – ganze Wörter, **Groß-/Kleinschreibung ignorieren und die kanonische Schreibung erzwingen** („enbw“ → „EnBW“), mehrteilige Wörter mit beliebigem Leerraum (`\s+`), längste Begriffe zuerst, Unicode-Wortgrenzen (`(?<![\p{L}\p{N}])…(?![\p{L}\p{N}])`) – und (2) bei allen Schreibstilen als Zeile „Proper nouns to spell exactly as written: …“ in den LLM-Prompt gegeben. BrainSpeak hat **keine** Falsch→Richtig-Zuordnung und kein Lernen; der Code-Kommentar begründet das damit, dass SpeechAnalyzer keine eigene Vokabular-API hat und daher beim LLM-Schritt korrigiert wird.
+BrainSpeak hat (VocabularyTab.swift, VocabularySpelling.swift) eine **einfache Wortliste „Proper Nouns“** (z. B. „Anthropic, Claude, BrainSpeak“, „Acme“): jedes Wort in seiner richtigen Schreibweise. Es wird (1) nach der Spracherkennung auf das Transkript angewendet – ganze Wörter, **Groß-/Kleinschreibung ignorieren und die kanonische Schreibung erzwingen** („enbw“ → „Acme“), mehrteilige Wörter mit beliebigem Leerraum (`\s+`), längste Begriffe zuerst, Unicode-Wortgrenzen (`(?<![\p{L}\p{N}])…(?![\p{L}\p{N}])`) – und (2) bei allen Schreibstilen als Zeile „Proper nouns to spell exactly as written: …“ in den LLM-Prompt gegeben. BrainSpeak hat **keine** Falsch→Richtig-Zuordnung und kein Lernen; der Code-Kommentar begründet das damit, dass SpeechAnalyzer keine eigene Vokabular-API hat und daher beim LLM-Schritt korrigiert wird.
 Die Web-Version ist eine **Obermenge**: ein Eintrag mit leerer `wrong`-Liste *ist* ein BrainSpeak-Wort (`enforceCase`, Standard an). Zusätzlich gibt es Falsch-Varianten (Lernen aus Korrekturen), Sprachbindung, Prompt-Steuerung und JSON-Export. Eine BrainSpeak-Wortliste (eine pro Zeile) lässt sich direkt importieren (`importWordList()`).
 
 ### 6.2 Datenmodell (siehe `woerterbuch-start.json`, `referenz/dictionary.ts`)
 ```json
 { "schema": "transkription-woerterbuch/v1", "name": "…", "updatedAt": "ISO",
-  "entries": [ { "id": "…", "wrong": ["Encore","En BW"], "correct": "EnBW", "lang": "*|de|en",
+  "entries": [ { "id": "…", "wrong": ["Akme"], "correct": "Acme", "lang": "*|de|en",
       "ignoreCase": true, "enforceCase": true, "wholeWord": true, "inPrompt": true, "enabled": true,
       "source": "starter|user|import", "uses": 0, "createdAt": "ISO", "lastUsedAt": null, "category": "…", "note": "…" } ] }
 ```
@@ -129,9 +129,9 @@ Die Web-Version ist eine **Obermenge**: ein Eintrag mit leerer `wrong`-Liste *is
 - **Export/Import:** `exportJson()` / `parseDict()` (validiert, wirft bei falschem Schema) / `mergeDicts()` (gleiches `correct` → Varianten vereinigen, `uses` addieren). Beim Import fragen: „Zusammenführen“ oder „Ersetzen“.
 
 ### 6.3 Korrekturen erfassen (UI)
-1. Jedes Wort ist ein Element (`data-seg`, `data-word`) mit **Rohtext** und Anzeigetext. Klick = Auswahl; Shift-Klick oder Ziehen = Wortgruppe (mehrere Wörter, für „En B W“ → „EnBW“). Enter/Doppelklick öffnet ein Inline-Eingabefeld; Eingabe bestätigt mit Enter.
-2. Alternativ freies Bearbeiten eines Segments (`contenteditable`) – beim Verlassen `learnFromEdit(rawSegment, editedSegment)` (Wort-Diff per LCS) → Liste von Kandidaten; Zeichensetzungsänderungen werden ignoriert, reine Groß-/Kleinschreibung zählt (z. B. „enbw“ → „EnBW“).
-3. Nach der Korrektur erscheint ein Hinweis: „**Encore → EnBW** merken?“ mit **[Immer]** (Regel anlegen via `upsertRule()`), **[Nur hier]** (nur dieses Transkript, als lokale Überschreibung), **[Genau diese Schreibung]** (`ignoreCase=false`) und **[Abbrechen]**. Kandidaten mit `reason` („sehr häufiges Wort“, „zu kurz“) werden nie automatisch gelernt und brauchen die ausdrückliche Bestätigung mit Warnung.
+1. Jedes Wort ist ein Element (`data-seg`, `data-word`) mit **Rohtext** und Anzeigetext. Klick = Auswahl; Shift-Klick oder Ziehen = Wortgruppe (mehrere Wörter, für „En B W“ → „Acme“). Enter/Doppelklick öffnet ein Inline-Eingabefeld; Eingabe bestätigt mit Enter.
+2. Alternativ freies Bearbeiten eines Segments (`contenteditable`) – beim Verlassen `learnFromEdit(rawSegment, editedSegment)` (Wort-Diff per LCS) → Liste von Kandidaten; Zeichensetzungsänderungen werden ignoriert, reine Groß-/Kleinschreibung zählt (z. B. „enbw“ → „Acme“).
+3. Nach der Korrektur erscheint ein Hinweis: „**Akme → Acme** merken?“ mit **[Immer]** (Regel anlegen via `upsertRule()`), **[Nur hier]** (nur dieses Transkript, als lokale Überschreibung), **[Genau diese Schreibung]** (`ignoreCase=false`) und **[Abbrechen]**. Kandidaten mit `reason` („sehr häufiges Wort“, „zu kurz“) werden nie automatisch gelernt und brauchen die ausdrückliche Bestätigung mit Warnung.
 4. **Wichtig:** Regeln werden immer auf den **Rohtext** angewendet, nie auf bereits korrigierten Text; das Transkript speichert pro Wort `raw`. Bearbeitet der Nutzer ein Wort, das schon von einer Regel ersetzt wurde, wird die **Regel geändert** (nicht verdoppelt): Der Dialog fragt „Regel für ‚Encore‘ ändern auf ‚…‘?“. Widerspricht eine neue Regel einer alten (gleiches `wrong`, anderes `correct`), gewinnt die neue (`upsertRule()` löst das).
 5. Nach jeder Regeländerung wird das Transkript **sofort neu gerendert** (Regeln erneut auf Rohtext), ohne Neu-Transkription.
 6. Regel-Treffer zählen (`uses`, `lastUsedAt`), damit der Whisper-Prompt die wichtigsten Begriffe zuerst bekommt.
@@ -140,10 +140,10 @@ Die Web-Version ist eine **Obermenge**: ein Eintrag mit leerer `wrong`-Liste *is
 - **Ein** Durchlauf mit einem kombinierten Regex (keine Kettenersetzung A→B→C), **längste Phrasen zuerst**; bei Gleichstand haben explizite Falsch-Varianten Vorrang vor der kanonischen Schreibweise.
 - **Ganze Wörter** per Unicode-Lookaround (nicht `\b` – Umlaute!), `wholeWord=false` erlaubt Teiltreffer.
 - Mehrwort-Phrasen: Leerzeichen passen auf beliebigen Whitespace („En   BW“).
-- **Groß-/Kleinschreibung:** `ignoreCase` (Standard an) – die **Ersetzung wird exakt wie in `correct` eingesetzt** (Markennamen: „EnBW“, „iOS“, „c’t“). `enforceCase` erzwingt zusätzlich die Schreibung von `correct` selbst (BrainSpeak-Prinzip). Mehrdeutige Fälle (z. B. „Azur“, „Jason“, „Llama“) sind im Starter-Glossar mit `note` markiert bzw. nur für eine Sprache (`lang`) aktiv.
+- **Groß-/Kleinschreibung:** `ignoreCase` (Standard an) – die **Ersetzung wird exakt wie in `correct` eingesetzt** (Markennamen: „Acme“, „iOS“, „c’t“). `enforceCase` erzwingt zusätzlich die Schreibung von `correct` selbst (BrainSpeak-Prinzip). Mehrdeutige Fälle (z. B. „Azur“, „Jason“, „Llama“) sind im Starter-Glossar mit `note` markiert bzw. nur für eine Sprache (`lang`) aktiv.
 - Sprachbindung: Regeln mit `lang` nur anwenden, wenn die Transkript-Sprache passt.
 - Die Wort-Zeitstempel bleiben erhalten: Ersetzte Wortgruppe bekommt Start des ersten und Ende des letzten Rohworts.
-- Das **Starter-Glossar** (`woerterbuch-start.json`, 65 Einträge: EnBW, Karlsruhe, MCP, Copilot, Azure, Microsoft-/KI-/Dev-/Apple-Begriffe, Marks Projekte, thinkdifferentai.de, Namen) enthält plausible *Vermutungen* für Falscherkennungen (nicht aus echten Läufen!) – sie sollen mit dem Nutzer wachsen; der Nutzer kann alles löschen/deaktivieren.
+- Das **Starter-Glossar** (`woerterbuch-start.json`, 65 Einträge: Karlsruhe, MCP, Copilot, Azure, Microsoft-/KI-/Dev-/Apple-Begriffe, Marks Projekte, thinkdifferentai.de, Namen) enthält plausible *Vermutungen* für Falscherkennungen (nicht aus echten Läufen!) – sie sollen mit dem Nutzer wachsen; der Nutzer kann alles löschen/deaktivieren.
 
 ## 7. Schreibstile wie in BrainSpeak
 
@@ -410,7 +410,7 @@ Apply the goal to this dictation and write the result in {{language}}:
   - **Pflicht-Spike:** 3 Referenztexte (Diktat mit Füllwörtern; wütende Nachricht; Besprechung mit Selbstkorrektur „Dienstag, nein Donnerstag“) in Deutsch und Englisch durch jedes Kandidatenmodell schicken und Qualität bewerten, **bevor** ein Standard festgelegt wird. Ergebnis im README festhalten.
 - **Eigener Worker** (`llm.worker.ts`), Modell erst beim ersten Klick auf einen KI-Stil laden (Download-Größe vorher anzeigen und bestätigen lassen), im selben Cache wie Whisper. Whisper und LLM nicht gleichzeitig im GPU-Speicher halten, wenn der Speicher knapp ist: ASR-Modell nach dem Transkribieren optional entladen (Schalter) bzw. „Speicher knapp“-Fehler abfangen und erklären.
 - Ablauf je Modus: `runMode(mode, korrigierterText, ctx)` aus `referenz/modes.ts` (System-Prompt bauen → pro Chunk **frische Chat-Sitzung** → Streaming → Chunks zusammenführen → Wörterbuch nachziehen). Kontext je Aufruf nur System + User-Nachricht (kein Verlauf). Sampling: niedrige Temperatur (≈0.2–0.3), `max_new_tokens` ≈ 600 pro Chunk, `repetition_penalty` leicht (≈1.1). Fortschritt „Teil 2 von 5“, Abbrechen-Button (`AbortSignal`).
-- **Eingabe der Stile = korrigiertes Transkript** (Rohtext + Wörterbuch + lokale Korrekturen), nicht der unkorrigierte Rohtext – dadurch stehen EnBW & Co. schon richtig im Prompt-Text. Ergebnisse je (Eingabe-Hash, Modus, Ausgabesprache, Emoji-Dichte, Modell, Prompt-Version) zwischenspeichern; ändert sich das Transkript, werden Ergebnisse als „veraltet“ markiert, mit „Neu erzeugen“.
+- **Eingabe der Stile = korrigiertes Transkript** (Rohtext + Wörterbuch + lokale Korrekturen), nicht der unkorrigierte Rohtext – dadurch stehen Eigennamen schon richtig im Prompt-Text. Ergebnisse je (Eingabe-Hash, Modus, Ausgabesprache, Emoji-Dichte, Modell, Prompt-Version) zwischenspeichern; ändert sich das Transkript, werden Ergebnisse als „veraltet“ markiert, mit „Neu erzeugen“.
 - Die Wörterbuch-Liste im Prompt auf **die relevanten Begriffe** begrenzen (z. B. max. 40, bevorzugt Begriffe, die im Chunk vorkommen oder oft genutzt wurden) – 65 Begriffe überfordern kleine Modelle unnötig. (BrainSpeak übergibt die gesamte Liste, hat aber ein deutlich stärkeres Modell.)
 - Meeting-/Fakten-Modus: Ergebnisse validieren (Meeting: mindestens eine Überschrift, sonst Rohantwort als „Kernpunkte“; Facts: Zeilen mit `- ` normalisieren; leere Antwort erlaubt). Emoji-Modus: Prüfung `Emoji_Presentation` + ein Reparaturversuch (siehe 7.4).
 
@@ -478,7 +478,7 @@ jobs:
 
 **Testcheckliste (manuell, auf Marks Mac in Chrome *und* Safari, zusätzlich ein Lauf ohne WebGPU)**
 - [ ] Erstes Laden, Reload, Offline (Flugmodus) → Cache-Status korrekt.
-- [ ] Testsätze selbst sprechen oder mit `say -v Anna` erzeugen: „Bei der EnBW in Karlsruhe nutzen wir Azure OpenAI und den MCP-Server mit Copilot.“ / englisches Pendant → Roh-Ergebnis notieren, Fehler korrigieren, erneut transkribieren → Regel greift.
+- [ ] Testsätze selbst sprechen oder mit `say -v Anna` erzeugen: „Bei Acme in Karlsruhe nutzen wir Azure OpenAI und den MCP-Server mit Copilot.“ / englisches Pendant → Roh-Ergebnis notieren, Fehler korrigieren, erneut transkribieren → Regel greift.
 - [ ] Gemischte Sätze (Deutsch mit englischen Fachbegriffen).
 - [ ] Aufnahme > 5 Minuten, Datei > 30 Minuten (Speicher, Fortschritt, Abbrechen).
 - [ ] Tab im Hintergrund / Bildschirm-Aus beim Aufnehmen (Hinweis ausgeben, falls Browser drosselt).
