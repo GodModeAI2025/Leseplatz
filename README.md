@@ -71,7 +71,7 @@ Geprüft am 13. Dezember 2026 gegen `https://learn.microsoft.com/api/mcp`:
 
 Damit darf die Seite `initialize`, `tools/list` und `tools/call` per POST direkt senden. Ein Proxy ist nicht nötig. Die Oberfläche zeigt „direkt aus dem Browser, ohne Proxy“, sobald die Werkzeuge da sind.
 
-`Access-Control-Allow-Methods` ist nur `POST`. Der optionale GET-Ereignisstrom und ein DELETE zum Beenden der Sitzung lösen im Browser einen Preflight aus, der scheitert — obwohl GET am Server selbst `405` liefert. Der Client beantwortet GET und DELETE deshalb lokal mit `405`. Das ist genau der Fall, den das SDK als „nicht angeboten“ behandelt. Die JSON-RPC-Aufrufe gehen weiter direkt an Learn.
+`Access-Control-Allow-Methods` ist nur `POST`. Der optionale GET-Ereignisstrom und ein DELETE zum Beenden der Sitzung lösen im Browser einen Preflight aus, der scheitert, obwohl GET am Server selbst `405` liefert. Der Client beantwortet GET und DELETE deshalb lokal mit `405`. Das ist genau der Fall, den das SDK als „nicht angeboten“ behandelt. Die JSON-RPC-Aufrufe gehen weiter direkt an Learn.
 
 Fällt der direkte Aufruf in einem anderen Netz aus, reicht in `vite.config.ts` ein Proxy und in der Oberfläche die gleiche Pfadänderung:
 
@@ -90,9 +90,10 @@ server: {
 
 | Modell | Wann | Download |
 | --- | --- | --- |
-| SmolLM2 135M | Voreinstellung ohne WebGPU | etwa 170 MB, q4, WASM |
-| SmolLM2 360M | Voreinstellung mit WebGPU | etwa 260 MB, q4f16, GPU |
-| Qwen2.5 0.5B | oft folgsamer | etwa 460 MB auf der GPU, etwa 750 MB auf der CPU |
+| SmolLM2 135M | nur Schnelltest | etwa 170 MB, q4, WASM |
+| SmolLM2 360M | klein, mit WebGPU brauchbar | etwa 260 MB, q4f16, GPU |
+| Qwen2.5 0.5B | Voreinstellung ohne WebGPU, empfohlen | etwa 460 MB auf der GPU, etwa 750 MB auf der CPU |
+| Qwen2.5 1.5B | Voreinstellung mit WebGPU | etwa 1,1 GB auf der GPU (geschätzt) |
 
 Die Gewichte liegen in der Cache API (`transformers-cache`). „Cache leeren“ löscht nur das gewählte Modell. Ein Neuladen der Seite lädt ein bereits gespeichertes Modell nicht erneut herunter; der Ladebalken liest dann aus dem Cache.
 
@@ -101,6 +102,6 @@ WebGPU wird über `navigator.gpu.requestAdapter()` geprüft. Fehlt es, steht das
 ## Grenzen
 
 - Ohne Grafikkarte ist die Antwort langsam, und der Tab kann während der Berechnung kurz stocken. Die Laufzeit rechnet im Hauptthread.
-- 135M und 360M sind kleine Modelle. Die Antwort kann danebenliegen, auf Englisch bleiben oder die Notizen nachsprechen. Die Trefferliste ist die Quelle. Qwen 0.5B ist die folgsamere, größere Option.
+- 135M und 360M sind kleine Modelle. Die Antwort kann danebenliegen, auf Englisch bleiben oder die Notizen nachsprechen. Die Trefferliste ist die Quelle. Qwen 0.5B und 1.5B folgen Anweisungen deutlich besser.
 - Die Auszüge für das Modell sind gekürzt, damit der Kontext klein bleibt. In der Liste steht mehr Text.
 - Der erste Aufruf braucht Netz zu Hugging Face (Modell, ONNX-Runtime) und zu Microsoft Learn.
