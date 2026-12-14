@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chunkText, buildSystem, runMode, mergeSections, type ModesFile } from "./modes.ts";
-import { parseDict, importWordList, applyDictionary, emptyDict } from "./dictionary.ts";
+import { parseDict, importWordList, applyDictionary, emptyDict, upsertRule } from "./dictionary.ts";
 
 const cfg: ModesFile = JSON.parse(readFileSync(new URL("../../public/transkription/modes.json", import.meta.url), "utf8"));
 const dict = parseDict(readFileSync(new URL("../../public/transkription/woerterbuch-start.json", import.meta.url), "utf8"));
+upsertRule(dict, "akme", "Acme");
 
 // Chunker: lange Texte ohne Satzzeichen bleiben <= 1500
 const long = "wort ".repeat(2000);
