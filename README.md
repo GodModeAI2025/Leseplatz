@@ -38,9 +38,26 @@ Die Seite liegt auf [http://localhost:5173](http://localhost:5173).
 
 ## Deploy
 
-Es gibt keinen eigenen Server. `dist/` ist eine statische Seite und kann auf einen beliebigen Static Host (Cloudflare Pages, Netlify, GitHub Pages, ein einfacher Webserver).
+Es gibt keinen eigenen Server. `dist/` ist eine statische Seite. Modellgewichte kommen vom Hugging-Face-Hub, die Dokumentation von Microsoft Learn. Beides ruft der Browser selbst auf. Der Host muss dafür nichts proxyen, solange der Learn-Server die CORS-Header wie unten schickt.
 
-Modellgewichte kommen vom Hugging-Face-Hub, die Dokumentation von Microsoft Learn. Beides ruft der Browser selbst auf. Der Host muss dafür nichts proxyen, solange der Learn-Server die CORS-Header wie unten schickt.
+Die Basis der Asset-Pfade ist `VITE_BASE`. Ohne die Variable ist sie `./`, damit `npm run dev` unter `http://localhost:5173/` funktioniert. Für GitHub Pages:
+
+```bash
+VITE_BASE=/Leseplatz/ npm run build
+VITE_BASE=/Leseplatz/ npm run preview
+```
+
+Die Vorschau liegt dann auf [http://localhost:4173/Leseplatz/](http://localhost:4173/Leseplatz/).
+
+## GitHub Pages
+
+Die Action `.github/workflows/deploy.yml` baut bei jedem Push auf `main` mit `VITE_BASE=/Leseplatz/` und veröffentlicht `dist`. Rohdateien aus dem Repository (unverändertes `index.html`, `/src/main.ts`) funktionieren auf Pages nicht.
+
+1. Den Stand auf den Branch `main` des GitHub-Repositories pushen.
+2. Unter Settings → Pages → Source **GitHub Actions** wählen.
+3. Nach dem grünen Lauf liegt die Seite unter `https://<benutzer>.github.io/Leseplatz/`.
+
+Heißt das Repository anders, in der Workflow-Datei `VITE_BASE` auf `/<repository>/` setzen.
 
 ## CORS
 

@@ -4,6 +4,8 @@ import {
   TextStreamer,
   type ProgressInfo,
 } from "@huggingface/transformers";
+import ortWasm from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
+import ortMjs from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import {
   CACHE_NAME,
   cleanModelText,
@@ -51,6 +53,9 @@ function configureEnv(): void {
     // would block the Microsoft Learn responses. One thread keeps MCP working.
     env.backends.onnx.wasm.numThreads = 1;
     env.backends.onnx.wasm.proxy = false;
+    // Vite emits these URLs with the configured base, so a Pages subpath
+    // such as /Leseplatz/ does not request /assets from the domain root.
+    env.backends.onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs };
   }
 }
 
