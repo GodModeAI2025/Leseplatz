@@ -26,6 +26,8 @@ const STORAGE_KEY = "leseplatz.modelId";
 const runtimeNote = document.querySelector<HTMLElement>("#runtime-note")!;
 const modelSelect = document.querySelector<HTMLSelectElement>("#model-select")!;
 const modelNote = document.querySelector<HTMLElement>("#model-note")!;
+const cpuOption = document.querySelector<HTMLElement>("#cpu-option")!;
+const cpuSummary = document.querySelector<HTMLInputElement>("#cpu-summary")!;
 const cacheStatus = document.querySelector<HTMLElement>("#cache-status")!;
 const progress = document.querySelector<HTMLElement>("#progress")!;
 const progressBar = document.querySelector<HTMLElement>("#progress-bar")!;
@@ -50,6 +52,8 @@ const hitsBox = document.querySelector<HTMLElement>("#hits")!;
 let device: DeviceKind = "wasm";
 let session: McpSession | null = null;
 let loaded: LoadedModel | null = null;
+const DIRECT_SEARCH_CPU = "Direkte Suche (ohne Modellwahl auf der CPU)";
+const WEBGPU_HINT = "Zusammenfassung braucht WebGPU (Qwen 1.5B)";
 let busy: "load" | "ask" | null = null;
 
 endpoint.textContent = LEARN_MCP_URL;
@@ -143,8 +147,13 @@ async function connect(): Promise<void> {
   }
 }
 
-function renderRoute(route: ToolRoute): void {
-  const source = route.source === "model" ? "vom Modell gewählt" : "direkte Suche (Fallback)";
+function renderRoute(route: ToolRoute, onCpu: boolean): void {
+  const source =
+    route.source === "model"
+      ? "vom Modell gewählt"
+      : onCpu
+        ? DIRECT_SEARCH_CPU
+        : "direkte Suche (Fallback)";
   const args = Object.entries(route.args)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n");
@@ -207,7 +216,7 @@ function renderHits(hits: Hit[]): void {
 
 function showAnswer(text: string | null, note: string): void {
   answerBox.classList.toggle("empty", !text);
-  answerBox.textContent = text || "Noch keine Antwort des Modells.";
+  answerBox.textContent = text || "Keine Modellantwort.";
   answerNote.textContent = note;
 }
 
@@ -239,6 +248,7 @@ async function onLoadModel(): Promise<void> {
       (notice) => {
         runtimeNote.textContent = notice;
         device = "wasm";
+        cpuOption.hidden = false;
       },
     );
     localStorage.setItem(STORAGE_KEY, model.id);
@@ -283,7 +293,9 @@ async function onAsk(question: string): Promise<void> {
   try {
     if (!session) await connect();
     if (!session) throw new Error("Der MCP-Server ist nicht verbunden.");
-    const model = loaded;
+    const onCpu = device !== "webgpu";
+    // Without WebGPU the model stays idle unless the person opts in.
+    const model = loaded && (!onCpu || cpuSummary.checked) ? loaded : null;
     const outcome = await askLearn({
       question,
       tools: session.tools,
@@ -304,9 +316,12 @@ async function onAsk(question: string): Promise<void> {
         answerBox.textContent = chunk;
       },
     });
-    renderRoute(outcome.route);
-    renderHits(outcome.hits);
-    if (!model) {
+    renderRoute(outcome.route, onCpu);
+    renderHits(model || !onCpu ? outcome.hits : outcome.hits.slice(0, 3));
+    if (!model && onCpu) {
+      statusLine.textContent = "Treffer da. Hier die besten Treffer von Microsoft Learn.";
+      showAnswer(null, `${WEBGPU_HINT}. Ohne WebGPU zeigen wir nur Titel, Link und Auszug.`);
+    } else if (!model) {
       statusLine.textContent = "Treffer da. Für eine Antwort zuerst ein Modell laden.";
       showAnswer(null, "Ohne geladenes Modell zeigen wir nur die Microsoft-Learn-Treffer.");
     } else if (outcome.answerError) {
@@ -316,7 +331,9 @@ async function onAsk(question: string): Promise<void> {
       statusLine.textContent =
         outcome.route.source === "model"
           ? "Fertig. Das Modell hat das Werkzeug gewählt und die Antwort geschrieben."
-          : "Fertig. Die Werkzeugwahl fiel auf die direkte Suche zurück, die Antwort kommt vom Modell.";
+          : onCpu
+            ? `Fertig. ${DIRECT_SEARCH_CPU}, die Antwort kommt vom Modell.`
+            : "Fertig. Die Werkzeugwahl fiel auf die direkte Suche zurück, die Antwort kommt vom Modell.";
       showAnswer(
         outcome.answer,
         "Die Antwort stützt sich nur auf die Auszüge unten, nicht auf das Trainingswissen allein.",
@@ -377,6 +394,7 @@ void (async function start() {
   const runtime = await describeRuntime();
   device = runtime.device;
   runtimeNote.textContent = runtime.message;
+  cpuOption.hidden = device === "webgpu";
   const stored = localStorage.getItem(STORAGE_KEY);
   const preferred = stored || (device === "webgpu" ? GPU_DEFAULT_ID : CPU_DEFAULT_ID);
   fillModels(preferred);

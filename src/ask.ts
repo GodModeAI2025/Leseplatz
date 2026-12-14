@@ -52,6 +52,62 @@ function wantsCode(question: string): boolean {
   return /code|beispiel|snippet/i.test(question);
 }
 
+const DROP = new Set(
+  "wie ich mir man bitte zeig zeige zeigen mal kann können muss soll ein eine einen einer einem der die das den dem des bei an ein stelle richte lege".split(" "),
+);
+const WORDS: Record<string, string> = {
+  mit: "with", ohne: "without", und: "and", oder: "or", im: "in", für: "for", von: "of",
+  auf: "on", zu: "to", zum: "to", zur: "to", unter: "under", nicht: "not",
+  erstelle: "create", erstellen: "create", erzeuge: "create", erzeugen: "create",
+  anlegen: "create", konfiguriere: "configure", konfigurieren: "configure",
+  einrichten: "set up", lösche: "delete", löschen: "delete", aktiviere: "enable",
+  aktivieren: "enable", deaktiviere: "disable", deaktivieren: "disable",
+  verbinde: "connect", verbinden: "connect", bereitstellen: "deploy", bereit: "deploy",
+  nutze: "use", nutzen: "use", verwende: "use", verwenden: "use", sichere: "secure",
+  überwache: "monitor", überwachen: "monitor", skaliere: "scale", skalieren: "scale",
+  migriere: "migrate", migrieren: "migrate", aktualisiere: "update", aktualisieren: "update",
+  teste: "test", testen: "test", veröffentliche: "publish", veröffentlichen: "publish",
+  installiere: "install", installieren: "install", starte: "start", starten: "start",
+  bereitstellung: "deployment", funktion: "function", funktionen: "functions",
+  speicher: "storage", datenbank: "database", konto: "account", anmeldung: "sign-in",
+  authentifizierung: "authentication", berechtigung: "permission", berechtigungen: "permissions",
+  schlüssel: "key", netzwerk: "network", skalierung: "scaling", überwachung: "monitoring",
+  kosten: "cost", preis: "pricing", preise: "pricing", sicherheit: "security", fehler: "error",
+  protokolle: "logs", abfrage: "query", tabelle: "table", ressource: "resource",
+  ressourcen: "resources", ressourcengruppe: "resource group", abonnement: "subscription",
+  richtlinie: "policy", dienst: "service", dokumentation: "documentation", beispiel: "example",
+  anwendung: "application", webanwendung: "web app", umgebung: "environment",
+  einstellungen: "settings", verbindung: "connection", zertifikat: "certificate",
+  benutzer: "user", rolle: "role", rollen: "roles", unterschied: "difference",
+  vergleich: "comparison", warum: "why", wann: "when", wo: "where", welche: "which",
+};
+
+/** Builds an English search query from a German question using a small word list. */
+export function englishQuery(question: string): string {
+  let text = question.trim().replace(/[?!]+$/, "");
+  let prefix = "";
+  let suffix = "";
+  const what = text.match(/^was\s+(?:ist|sind|bedeutet)\s+(.+)$/i);
+  const works = text.match(/^wie\s+funktioniert\s+(.+)$/i);
+  if (what) {
+    prefix = "what is ";
+    text = what[1];
+  } else if (works) {
+    suffix = " works";
+    text = `how ${works[1]}`;
+  }
+  const out: string[] = [];
+  for (const raw of text.split(/[\s,;:()"„“]+|-(?=\p{L})/u)) {
+    const token = raw.replace(/\.+$/, "");
+    if (!token) continue;
+    const key = token.toLowerCase();
+    if (DROP.has(key)) continue;
+    out.push(WORDS[key] ?? token);
+  }
+  const query = `${prefix}${out.join(" ")}${suffix}`.replace(/\s+/g, " ").trim();
+  return query || question;
+}
+
 export function fallbackRoute(tools: McpTool[], question: string): ToolRoute {
   const url = question.match(/https:\/\/learn\.microsoft\.com\/\S+/)?.[0];
   if (url) {
@@ -61,15 +117,14 @@ export function fallbackRoute(tools: McpTool[], question: string): ToolRoute {
     }
   }
 
-  const howTo = question.trim().match(/^wie\s+(?:erstelle|erzeuge|lege|richte|konfiguriere)\s+ich\s+(.+?)[?.!\s]*$/i);
-  const searchOnly = howTo !== null;
+  const english = englishQuery(question);
 
-  if (!searchOnly && wantsCode(question)) {
+  if (wantsCode(question)) {
     const codeTool = tools.find(
       (tool) => /code/i.test(tool.name) && propsOf(tool).includes("query"),
     );
     if (codeTool) {
-      const args: Record<string, string> = { query: question };
+      const args: Record<string, string> = { query: english };
       const language = detectLanguage(question);
       if (language && propsOf(codeTool).includes("language")) args.language = language;
       return { name: codeTool.name, args, source: "fallback" };
@@ -83,8 +138,7 @@ export function fallbackRoute(tools: McpTool[], question: string): ToolRoute {
     throw new Error("Der Server hat kein Werkzeug mit einem Suchargument gemeldet.");
   }
   // Learn's search is semantic and strongest in English.
-  const query = howTo ? `how to create ${howTo[1]}` : question;
-  return { name: search.name, args: { query }, source: "fallback" };
+  return { name: search.name, args: { query: english }, source: "fallback" };
 }
 
 function routerPrompt(tools: McpTool[]): string {
@@ -212,7 +266,11 @@ export function presentAnswer(answer: string, question: string, notes = ""): str
     text = text.slice(asked.length).replace(/^[\s:?]+/, "");
   }
   text = text.replace(/^(fragen?|notizen)\s*:\s*/i, "");
-  text = text.replace(/```/g, "").replace(/\*\*/g, "").replace(/^\s*#+\s*/gm, "").trim();
+  text = text
+    .replace(/```[a-z#+]*[ \t]*/gi, "")
+    .replace(/^\s*(?:bash|sh|shell|powershell|json|yaml|xml|sql|python|csharp|typescript|javascript)\s*$/gim, "")
+    .replace(/`/g, "")
+    .replace(/\*\*/g, "").replace(/^\s*#+\s*/gm, "").trim();
   if (looksBroken(text, `${question}\n${notes}`)) return TOO_SMALL_HINT;
   // Cut a sentence that the token limit broke off.
   const end = Math.max(text.lastIndexOf("."), text.lastIndexOf("!"), text.lastIndexOf("?"));
