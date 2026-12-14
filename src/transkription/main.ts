@@ -9,6 +9,7 @@ import {
 } from "./dictionary.ts";
 import { download, toJson, toMarkdown, toSrt, toTxt, toVtt } from "./export.ts";
 import { DEFAULT_LLM, LLM_MODELS, LlmClient, type LlmModel } from "./llm.ts";
+import { pickDtype } from "./guard.ts";
 import { QUIET, isHallucination } from "./filter.ts";
 import { confirmDialog, noticeDialog, openDialog, toast } from "../ui";
 import { installErrorBanner, markReady, store, withTimeout } from "../safe";
@@ -861,11 +862,21 @@ async function askLlmConsent(initial: LlmModel): Promise<LlmModel | null> {
   return answer === "load" ? picked : null;
 }
 
+/** q4f16 only when the GPU has fp16 shaders; Safari starts with q4 because its fp16 shaders sometimes give garbage. */
+async function chooseDtype(): Promise<"q4" | "q4f16"> {
+  try {
+    const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu;
+    const adapter = await withTimeout(gpu?.requestAdapter() ?? Promise.resolve(null), 2500, null);
+    return pickDtype(!!adapter?.features.has("shader-f16"), navigator.userAgent);
+  } catch { return "q4"; }
+}
+
 /** Makes sure the style model is loaded. Shows the consent dialog only when a download is needed. */
 async function ensureLlm(): Promise<boolean> {
   if (!hasWebGpu) return false;
   let model = llmChoice();
   if (llm.loaded && llm.modelId === model.id) return true;
+  const dtype = await chooseDtype();
   const cached = await llmCached(model);
   if (!cached && store.get("tr-llm-consent") !== model.id) {
     const picked = await askLlmConsent(model);
@@ -885,10 +896,11 @@ async function ensureLlm(): Promise<boolean> {
   say("#llm-label", fromCache ? "Sprachmodell wird aus dem Cache geladen …" : "Sprachmodell wird geladen: 0 %");
   try {
     try { void navigator.storage?.persist?.(); } catch { /* ignore */ }
-    await llm.load(model.id, (p) => {
+    await llm.load(model.id, dtype, (p) => {
       $<HTMLElement>("#llm-bar").style.width = `${p.percent}%`;
       say("#llm-label", fromCache ? "Sprachmodell wird aus dem Cache geladen …" : `Sprachmodell wird geladen: ${p.percent} % · ${Math.round((p.percent * model.mb) / 100)} von ${model.mb} MB`);
     });
+    say("#style-status", `Sprachmodell bereit (${dtype === "q4f16" ? "q4f16, schnell" : "q4, kompatibel"}).`);
     return true;
   } catch (error) {
     if ((error as Error)?.name === "AbortError") say("#style-status", "Download abgebrochen. Du kannst ihn jederzeit neu starten.");
@@ -915,10 +927,13 @@ async function runStyle(): Promise<string | null> {
     const out = $("#style-out");
     out.classList.remove("empty");
     let streamed = "";
+    let notice = "";
     const result = await runMode(mode, text, {
       cfg, dict, outputLanguage: outLang(), emojiDensity: density(), signal: abort.signal,
+      chunkChars: llmChoice().chunkChars, largeModel: llmChoice().large,
+      onNotice: (message) => { notice = message; say("#style-status", message); },
       generate: llm.generate((chunk) => { streamed += chunk; out.textContent = streamed; }),
-      onProgress: (done, total) => { streamed = ""; say("#style-status", total > 1 ? `Teil ${done} von ${total} fertig` : "Fertig"); },
+      onProgress: (done, total) => { streamed = ""; say("#style-status", (total > 1 ? `Teil ${done} von ${total} fertig` : "Fertig") + (notice ? ` · ${notice}` : "")); },
     });
     results.set(style.key, { text: result, input: hash(text) });
     return result;

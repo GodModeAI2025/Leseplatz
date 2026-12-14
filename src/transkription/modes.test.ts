@@ -20,7 +20,8 @@ const ctx: any = { cfg, dict, outputLanguage: "de", generate: async (m: any) => 
 const calls: any[] = []; let fake = "Hallo 😀 bei akme";
 const m = (id: string) => cfg.modes.find((x) => x.id === id)!;
 console.log(buildSystem(m("polished"), ctx).slice(-260));
-assert.ok(buildSystem(m("emoji"), ctx).includes("Add emojis moderately (about one emoji per sentence)."));
+assert.ok(buildSystem(m("emoji"), ctx).includes("mäßig (etwa ein Emoji pro Satz)"));   // kurzer deutscher Prompt bei Ausgabe Deutsch
+assert.ok(buildSystem(m("emoji"), { ...ctx, outputLanguage: "en" }).includes("Add emojis moderately (about one emoji per sentence)."));
 assert.ok(!buildSystem(m("facts"), ctx).includes("Proper nouns")); // wie BrainSpeak: Facts/Meeting ohne Vokabelzeile
 assert.ok(buildSystem(m("facts"), ctx).includes("No personal relevance filter"));
 (async () => {

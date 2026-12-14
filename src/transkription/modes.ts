@@ -4,7 +4,8 @@
  * Unabhängig von der LLM-Engine: generate() bekommt Chat-Nachrichten und liefert Text
  * (transformers.js / WebLLM, im Web Worker!).
  */
-import { applyDictionary, vocabularyList, type Dict } from "./dictionary.ts";
+import { applyDictionary, type Dict } from "./dictionary.ts";
+import { isBadOutput } from "./guard.ts";
 
 export interface ModeDef {
   id: string; name: { de: string; en: string }; usesLLM: boolean; kind: string;
@@ -13,14 +14,16 @@ export interface ModeDef {
   userPrompt?: string; retryUserPrompt?: string; requiresVisibleEmoji?: boolean;
   webOutputFormat?: string; selfCorrectionExamples?: string; sectionTitles?: Record<string, string>;
   systemPromptFrame?: string; instructions?: string;
+  de?: { systemPrompt: string; systemSuffix?: string; userPrompt: string; retryUserPrompt?: string };
 }
 export interface ModesFile {
-  defaults: { chunkMaxChars: number; emojiDensity: string; persona: string; personaDefaultText: string; outputLanguage: string };
-  languages: Record<string, string>; emojiDensities: Record<string, string>;
+  defaults: { chunkMaxChars: number; maxDictTerms?: number; maxNewTokens?: number; emojiDensity: string; persona: string; personaDefaultText: string; outputLanguage: string };
+  languages: Record<string, string>; emojiDensities: Record<string, string>; emojiDensitiesDe?: Record<string, string>;
   modes: ModeDef[]; customModeTemplate: ModeDef & { systemPromptFrame: string };
 }
 export type Msg = { role: "system" | "user"; content: string };
-export type Generate = (messages: Msg[], opts: { maxNewTokens: number; signal?: AbortSignal }) => Promise<string>;
+export interface GenOpts { maxNewTokens: number; signal?: AbortSignal; kind?: string; inputText?: string; onNotice?: (message: string) => void }
+export type Generate = (messages: Msg[], opts: GenOpts) => Promise<string>;
 
 // ------------------------------------------------------------ TextChunker (1:1 aus BrainSpeak, max 1500 Zeichen)
 const seg = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("de", { granularity: "sentence" }) : null;
@@ -59,46 +62,101 @@ const fill = (tpl: string, v: Record<string, string>) => tpl.replace(/\{\{(\w+)\
 export interface RunCtx {
   cfg: ModesFile; dict: Dict; outputLanguage: "de" | "en"; emojiDensity?: string; persona?: string; generate: Generate;
   signal?: AbortSignal; onProgress?: (done: number, total: number) => void;
+  /** Size of the style model: 600 characters per chunk for 0.5B, 1200 for 1.5B. Falls back to cfg.defaults. */
+  chunkChars?: number;
+  /** Only the 1.5B model gets the self-correction examples. */
+  largeModel?: boolean;
+  onNotice?: (message: string) => void;
 }
 const hasEmoji = (s: string) => /\p{Emoji_Presentation}|\uFE0F/u.test(s);
 
-export function buildSystem(mode: ModeDef, ctx: RunCtx): string {
+/** Dictionary terms that occur in the chunk (as written or as a known misspelling), at most `max`. */
+export function relevantTerms(dict: Dict, chunk: string, max = 15): string[] {
+  const hay = chunk.toLowerCase();
+  const out: string[] = [];
+  for (const e of dict.entries) {
+    if (!e.enabled || !e.correct) continue;
+    const names = [e.correct, ...e.wrong];
+    if (names.some((n) => n && hay.includes(n.toLowerCase())) && !out.includes(e.correct)) out.push(e.correct);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export function buildSystem(mode: ModeDef, ctx: RunCtx, chunk = ""): string {
   const lang = ctx.cfg.languages[ctx.outputLanguage];
+  const german = ctx.outputLanguage === "de" && !!mode.de;
+  const density = ctx.emojiDensity ?? ctx.cfg.defaults.emojiDensity;
   const vars = {
     language: lang,
-    vocabulary: vocabularyList(ctx.dict).join(", "),
-    emojiDensity: ctx.cfg.emojiDensities[ctx.emojiDensity ?? ctx.cfg.defaults.emojiDensity],
+    vocabulary: relevantTerms(ctx.dict, chunk, ctx.cfg.defaults.maxDictTerms ?? 15).join(", "),
+    emojiDensity: ctx.cfg.emojiDensities[density],
+    emojiDensityDe: ctx.cfg.emojiDensitiesDe?.[density] ?? ctx.cfg.emojiDensities[density],
     persona: (ctx.persona ?? "").trim(),
     personaOrDefault: (ctx.persona ?? "").trim() || ctx.cfg.defaults.personaDefaultText,
     name: mode.name.de, instructions: mode.instructions ?? "",
   };
-  let s = mode.systemPromptFrame ? fill(mode.systemPromptFrame, vars) : (mode.systemPrompt ?? "");
-  if (mode.selfCorrectionExamples) s += mode.selfCorrectionExamples;           // Web-Anpassung für kleine Modelle
-  if (mode.systemSuffix) s += fill(mode.systemSuffix, vars);
+  let s = mode.systemPromptFrame ? fill(mode.systemPromptFrame, vars) : (german ? mode.de!.systemPrompt : (mode.systemPrompt ?? ""));
+  if (mode.selfCorrectionExamples && ctx.largeModel) s += mode.selfCorrectionExamples;   // nur 1.5B, das 0.5B verwechselt Beispiele mit Inhalt
+  const suffix = german ? mode.de!.systemSuffix : mode.systemSuffix;
+  if (suffix) s += fill(suffix, vars);
   if (mode.usesPersona && mode.personaSuffix && (vars.persona || mode.id === "facts")) s += fill(mode.personaSuffix, vars);
   if (mode.webOutputFormat) s += mode.webOutputFormat;                           // Web-Anpassung statt @Generable
-  if (mode.appendVocabulary && vars.vocabulary) s += fill(mode.vocabularySuffix ?? "", vars);
+  if (mode.appendVocabulary && vars.vocabulary) {
+    s += fill(german ? "\n\nDiese Namen genau so schreiben: {{vocabulary}}." : (mode.vocabularySuffix ?? ""), vars);
+  }
   return s;
+}
+
+/**
+ * Runs one chunk. A bad result (empty, looping, more than twice as long as the input) is retried once with
+ * halved chunks. Still bad afterwards: the original text of the chunk is returned and a notice is raised.
+ */
+async function runChunk(mode: ModeDef, chunk: string, ctx: RunCtx, depth = 0): Promise<{ text: string; fallback: boolean }> {
+  const lang = ctx.cfg.languages[ctx.outputLanguage];
+  const german = ctx.outputLanguage === "de" && !!mode.de;
+  const system = buildSystem(mode, ctx, chunk);
+  const userTpl = german ? mode.de!.userPrompt : (mode.userPrompt ?? "{{chunk}}");
+  const retryTpl = german ? mode.de!.retryUserPrompt : mode.retryUserPrompt;
+  const upper = ctx.cfg.defaults.maxNewTokens ?? 600;
+  const ask = (tpl: string) =>
+    ctx.generate([{ role: "system", content: system }, { role: "user", content: fill(tpl, { language: lang, chunk }) }],
+      { maxNewTokens: upper, signal: ctx.signal, kind: mode.kind, inputText: chunk, onNotice: ctx.onNotice });
+  let out = (await ask(userTpl)).trim();
+  if (mode.requiresVisibleEmoji && !hasEmoji(out) && retryTpl && !isBadOutput(out, chunk)) {   // wie EmojiMode: ein Reparaturversuch
+    out = (await ask(retryTpl)).trim();
+    if (!hasEmoji(out)) throw new Error("Emoji-Modus: Modell lieferte kein Emoji");
+  }
+  const summary = mode.kind === "summary" || mode.kind === "extract";
+  const bad = mode.kind === "extract" ? out.length > 0 && isBadOutput(out, chunk) : isBadOutput(out, chunk);
+  if (!bad) return { text: out, fallback: false };
+  if (depth === 0 && chunk.length > 120) {
+    const halves = chunkText(chunk, Math.ceil(chunk.length / 2));
+    if (halves.length > 1) {
+      const parts: string[] = []; let fb = 0;
+      for (const half of halves) { const r = await runChunk(mode, half, ctx, 1); parts.push(r.text); if (r.fallback) fb++; }
+      if (fb === halves.length) return { text: summary ? "" : chunk, fallback: true };   // nothing usable: whole original, unsplit
+      return { text: parts.filter(Boolean).join(mode.joinWith ?? " "), fallback: fb > 0 };
+    }
+  }
+  return { text: summary ? "" : chunk, fallback: true };
 }
 
 /** Führt einen Modus aus. Raw = kein Modell. Danach IMMER Wörterbuch (entspricht VocabularySpelling.apply). */
 export async function runMode(mode: ModeDef, raw: string, ctx: RunCtx): Promise<string> {
   const post = (t: string) => applyDictionary(t.trim(), ctx.dict, ctx.outputLanguage).text;
   if (!mode.usesLLM) return post(raw);
-  const lang = ctx.cfg.languages[ctx.outputLanguage];
-  const system = buildSystem(mode, ctx);
-  const chunks = mode.chunking === false ? [raw.trim()] : chunkText(raw, ctx.cfg.defaults.chunkMaxChars);
+  const max = ctx.chunkChars ?? ctx.cfg.defaults.chunkMaxChars;
+  const chunks = mode.chunking === false ? [raw.trim()] : chunkText(raw, max);
   const results: string[] = [];
+  let fellBack = false;
   for (let i = 0; i < chunks.length; i++) {
-    const user = fill(mode.userPrompt ?? "{{chunk}}", { language: lang, chunk: chunks[i] });
-    let out = (await ctx.generate([{ role: "system", content: system }, { role: "user", content: user }], { maxNewTokens: 600, signal: ctx.signal })).trim();
-    if (mode.requiresVisibleEmoji && !hasEmoji(out) && mode.retryUserPrompt) {   // wie EmojiMode: ein Reparaturversuch
-      out = (await ctx.generate([{ role: "system", content: system }, { role: "user", content: fill(mode.retryUserPrompt, { language: lang, chunk: chunks[i] }) }], { maxNewTokens: 600, signal: ctx.signal })).trim();
-      if (!hasEmoji(out)) throw new Error("Emoji-Modus: Modell lieferte kein Emoji");
-    }
-    results.push(out);
+    const r = await runChunk(mode, chunks[i], ctx);
+    fellBack ||= r.fallback;
+    results.push(r.text);
     ctx.onProgress?.(i + 1, chunks.length);
   }
+  if (fellBack) ctx.onNotice?.("Das Modell lieferte hier kein brauchbares Ergebnis. Es steht der Originaltext da.");
   if (mode.kind === "summary") return post(mergeSections(results, mode.sectionTitles!) + "\n\n" + raw.trim());
   return post(results.filter(Boolean).join(mode.joinWith ?? " "));
 }

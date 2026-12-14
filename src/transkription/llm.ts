@@ -1,15 +1,16 @@
 import type { Generate, Msg } from "./modes.ts";
 import type { LoadProgress } from "./asr.ts";
+import { LOOP_NOTICE } from "./guard.ts";
 
-export type LlmModel = { id: string; label: string; mb: number };
+export type LlmModel = { id: string; label: string; mb: number; large: boolean; chunkChars: number };
 /** q4f16 weights plus tokenizer, sizes as listed on Hugging Face. */
 export const LLM_MODELS: LlmModel[] = [
-  { id: "onnx-community/Qwen2.5-0.5B-Instruct", label: "Klein & schnell – Qwen2.5 0.5B", mb: 490 },
-  { id: "onnx-community/Qwen2.5-1.5B-Instruct", label: "Bessere Qualität – Qwen2.5 1.5B", mb: 1222 },
+  { id: "onnx-community/Qwen2.5-0.5B-Instruct", label: "Klein & schnell – Qwen2.5 0.5B", mb: 490, large: false, chunkChars: 600 },
+  { id: "onnx-community/Qwen2.5-1.5B-Instruct", label: "Bessere Qualität – Qwen2.5 1.5B", mb: 1222, large: true, chunkChars: 1200 },
 ];
 export const DEFAULT_LLM = LLM_MODELS[0];
 
-type Pending = { resolve(text: string): void; reject(error: Error): void; onToken?: (chunk: string) => void };
+type Pending = { resolve(text: string, truncated?: boolean): void; reject(error: Error): void; onToken?: (chunk: string) => void };
 
 /** Main-thread handle for the instruction model worker (WebGPU only). */
 export class LlmClient {
@@ -19,15 +20,17 @@ export class LlmClient {
   private loading: Promise<void> | null = null;
   private abortLoad: (() => void) | null = null;
   modelId = "";
+  dtype: "q4" | "q4f16" = "q4";
 
   get loaded(): boolean {
     return this.worker !== null && this.loading === null;
   }
 
-  load(modelId: string, onProgress: (p: LoadProgress) => void): Promise<void> {
-    if (this.worker && this.modelId === modelId) return this.loading ?? Promise.resolve();
+  load(modelId: string, dtype: "q4" | "q4f16", onProgress: (p: LoadProgress) => void): Promise<void> {
+    if (this.worker && this.modelId === modelId && this.dtype === dtype) return this.loading ?? Promise.resolve();
     if (this.worker) this.unload();
     this.modelId = modelId;
+    this.dtype = dtype;
     const worker = new Worker(new URL("./llm.worker.ts", import.meta.url), { type: "module" });
     this.worker = worker;
     this.loading = new Promise<void>((resolve, reject) => {
@@ -46,7 +49,7 @@ export class LlmClient {
           | ({ type: "progress" } & LoadProgress)
           | { type: "ready" }
           | { type: "token"; id: number; chunk: string }
-          | { type: "result"; id: number; text: string }
+          | { type: "result"; id: number; text: string; truncated?: boolean }
           | { type: "error"; id?: number; message: string };
         if (data.type === "progress") onProgress(data);
         else if (data.type === "ready") {
@@ -57,7 +60,7 @@ export class LlmClient {
         else if (data.type === "result") {
           const entry = this.pending.get(data.id);
           this.pending.delete(data.id);
-          entry?.resolve(data.text);
+          entry?.resolve(data.text, data.truncated);
         } else if (data.type === "error") {
           if (data.id === undefined) failAll(new Error(data.message));
           else {
@@ -67,12 +70,12 @@ export class LlmClient {
           }
         }
       };
-      worker.postMessage({ type: "load", modelId });
+      worker.postMessage({ type: "load", modelId, dtype });
     });
     return this.loading;
   }
 
-  generate(onToken?: (chunk: string) => void): Generate {
+  generate(onToken?: (chunk: string) => void, onNotice?: (message: string) => void): Generate {
     return (messages: Msg[], opts) =>
       new Promise<string>((resolve, reject) => {
         const worker = this.worker;
@@ -83,11 +86,15 @@ export class LlmClient {
           worker.postMessage({ type: "abort" });
         });
         this.pending.set(id, {
-          resolve: (text) => (opts.signal?.aborted ? reject(new DOMException("Abgebrochen", "AbortError")) : resolve(text)),
+          resolve: (text, truncated) => {
+            if (opts.signal?.aborted) return reject(new DOMException("Abgebrochen", "AbortError"));
+            if (truncated) { onNotice?.(LOOP_NOTICE); opts.onNotice?.(LOOP_NOTICE); }
+            resolve(text);
+          },
           reject,
           onToken,
         });
-        worker.postMessage({ type: "generate", id, messages, maxNewTokens: opts.maxNewTokens });
+        worker.postMessage({ type: "generate", id, messages, maxNewTokens: opts.maxNewTokens, kind: opts.kind, inputText: opts.inputText });
       });
   }
 

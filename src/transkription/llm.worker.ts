@@ -1,10 +1,11 @@
 import { InterruptableStoppingCriteria, pipeline, TextStreamer, type ProgressInfo } from "@huggingface/transformers";
 import { configureEnv } from "./runtime";
+import { cutRunaway, hasLoop, tokenBudget, tooLong } from "./guard";
 
 type Msg = { role: "system" | "user"; content: string };
 type InMessage =
-  | { type: "load"; modelId: string }
-  | { type: "generate"; id: number; messages: Msg[]; maxNewTokens: number }
+  | { type: "load"; modelId: string; dtype: "q4" | "q4f16" }
+  | { type: "generate"; id: number; messages: Msg[]; maxNewTokens: number; kind?: string; inputText?: string }
   | { type: "abort" }
   | { type: "unload" };
 type Ctx = { postMessage(message: unknown): void; onmessage: ((event: MessageEvent<InMessage>) => void) | null };
@@ -40,11 +41,11 @@ function tracker() {
   };
 }
 
-async function load(modelId: string): Promise<void> {
+async function load(modelId: string, dtype: "q4" | "q4f16"): Promise<void> {
   configureEnv();
   const created = await pipeline("text-generation", modelId, {
     device: "webgpu",
-    dtype: "q4f16",
+    dtype,
     progress_callback: tracker(),
   });
   generator = created as unknown as Generator;
@@ -59,35 +60,59 @@ function textOf(generated: unknown): string {
   return typeof last?.content === "string" ? last.content : "";
 }
 
-async function generate(id: number, messages: Msg[], maxNewTokens: number): Promise<void> {
+function countTokens(text: string): number {
+  try {
+    const tok = generator?.tokenizer as unknown as { encode?: (t: string) => number[] } | undefined;
+    if (tok?.encode) return tok.encode(text).length;
+  } catch { /* fall back to an estimate */ }
+  return Math.ceil(text.length / 3);
+}
+
+async function generate(id: number, messages: Msg[], upper: number, kind = "rewrite", inputText?: string): Promise<void> {
   if (!generator) throw new Error("Das Sprachmodell ist nicht geladen.");
   stopper.reset();
+  const input = inputText ?? messages[messages.length - 1]?.content ?? "";
+  const maxNewTokens = tokenBudget(kind, countTokens(input), upper);
+  let acc = "";
+  let runaway = false;
   const streamer = new TextStreamer(generator.tokenizer, {
     skip_prompt: true,
     skip_special_tokens: true,
     callback_function: (chunk: string) => {
-      if (chunk) ctx.postMessage({ type: "token", id, chunk });
+      if (!chunk || runaway) return;
+      acc += chunk;
+      // Loop brake: a piece of 20+ characters three times, or output over twice the input.
+      if (hasLoop(acc) || tooLong(acc, input)) {
+        runaway = true;
+        stopper.interrupt();
+        return;
+      }
+      ctx.postMessage({ type: "token", id, chunk });
     },
   });
   const output = await generator(messages, {
     max_new_tokens: maxNewTokens,
-    do_sample: true,
-    temperature: 0.25,
-    top_p: 0.9,
-    repetition_penalty: 1.1,
+    do_sample: false,
+    repetition_penalty: 1.2,
+    no_repeat_ngram_size: 4,
     streamer,
     stopping_criteria: stopper,
   });
-  ctx.postMessage({ type: "result", id, text: textOf(output[0]?.generated_text).replace(/<\|im_(?:start|end)\|>/g, "").trim() });
+  let text = textOf(output[0]?.generated_text).replace(/<\|im_(?:start|end)\|>/g, "").trim();
+  if (runaway || hasLoop(text) || tooLong(text, input)) {
+    runaway = true;
+    text = cutRunaway(text, input);
+  }
+  ctx.postMessage({ type: "result", id, text, truncated: runaway });
 }
 
 ctx.onmessage = (event) => {
   const data = event.data;
   const fail = (id: number | undefined, error: unknown) =>
     ctx.postMessage({ type: "error", id, message: error instanceof Error ? error.message : String(error) });
-  if (data.type === "load") load(data.modelId).catch((error) => fail(undefined, error));
+  if (data.type === "load") load(data.modelId, data.dtype).catch((error) => fail(undefined, error));
   else if (data.type === "generate") {
-    queue = queue.then(() => generate(data.id, data.messages, data.maxNewTokens)).catch((error) => fail(data.id, error));
+    queue = queue.then(() => generate(data.id, data.messages, data.maxNewTokens, data.kind, data.inputText)).catch((error) => fail(data.id, error));
   } else if (data.type === "abort") stopper.interrupt();
   else if (data.type === "unload") {
     const old = generator;
