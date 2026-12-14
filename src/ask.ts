@@ -179,15 +179,36 @@ export function hitsFromResult(result: McpToolResult): Hit[] {
   return [{ title: heading || "Dokument", excerpt: text }];
 }
 
-export function presentAnswer(answer: string, question: string): string {
+export const TOO_SMALL_HINT =
+  "Das Modell ist zu klein für eine brauchbare Antwort – bitte Qwen 0.5B wählen.";
+
+function words(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function looksBroken(text: string, source: string): boolean {
+  const own = words(text);
+  if (own.length < 4) return true;
+  // Many repeated 3-word groups: the model loops.
+  const grams = own.slice(0, -2).map((_, i) => own.slice(i, i + 3).join(" "));
+  if (grams.length >= 6 && new Set(grams).size / grams.length < 0.6) return true;
+  // Most 4-word groups already appear in the prompt: the model echoes it.
+  const src = words(source);
+  const srcGrams = new Set(src.slice(0, -3).map((_, i) => src.slice(i, i + 4).join(" ")));
+  const own4 = own.slice(0, -3).map((_, i) => own.slice(i, i + 4).join(" "));
+  if (own4.length >= 4 && own4.filter((g) => srcGrams.has(g)).length / own4.length > 0.6) return true;
+  return false;
+}
+
+export function presentAnswer(answer: string, question: string, notes = ""): string {
   let text = cleanModelText(answer);
   const asked = question.trim();
   if (asked && text.toLowerCase().startsWith(asked.toLowerCase())) {
     text = text.slice(asked.length).replace(/^[\s:?]+/, "");
   }
-  text = text.replace(/^(notizen|deutsche antwort)\s*:\s*/i, "");
-  const trimmed = text.trim();
-  return trimmed || cleanModelText(answer);
+  text = text.replace(/^(fragen?|notizen)\s*:\s*/i, "").trim();
+  if (looksBroken(text, `${question}\n${notes}`)) return TOO_SMALL_HINT;
+  return text;
 }
 
 function clip(text: string, max: number): string {
@@ -205,8 +226,6 @@ function answerPrompt(question: string, hits: Hit[]): string {
     "",
     "Notizen:",
     blocks.join("\n") || "(keine)",
-    "",
-    "Deutsche Antwort:",
   ].join("\n");
 }
 
@@ -252,8 +271,16 @@ export async function askLearn(options: {
   options.onStatus("Das Modell schreibt eine Antwort …");
   try {
     let streamed = "";
-      const answer = await options.generate(
-        [{ role: "user", content: answerPrompt(options.question, hits) }],
+    const prompt = answerPrompt(options.question, hits);
+    const answer = await options.generate(
+        [
+          {
+            role: "system",
+            content:
+              "Beantworte die Frage in 2–4 deutschen Sätzen nur anhand der Notizen. Wiederhole weder Frage noch Notizen.",
+          },
+          { role: "user", content: prompt },
+        ],
         110,
       (chunk) => {
         streamed += chunk;
@@ -261,7 +288,7 @@ export async function askLearn(options: {
       },
     );
     const raw = answer || streamed;
-    return { route, hits, answer: presentAnswer(raw, options.question), answerError: null };
+    return { route, hits, answer: presentAnswer(raw, options.question, prompt), answerError: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { route, hits, answer: null, answerError: message };

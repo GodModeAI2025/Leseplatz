@@ -161,6 +161,8 @@ export async function loadModel(
           const output = await generator(messages, {
             max_new_tokens: maxNewTokens,
             do_sample: false,
+            repetition_penalty: 1.3,
+            no_repeat_ngram_size: 4,
             streamer,
           });
           return textFromGenerated(output[0]?.generated_text);

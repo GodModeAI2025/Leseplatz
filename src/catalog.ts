@@ -14,8 +14,8 @@ export type ModelOption = {
 export const MODELS: ModelOption[] = [
   {
     id: "onnx-community/SmolLM2-135M-Instruct-ONNX",
-    label: "SmolLM2 135M",
-    note: "Klein und schnell. Sinnvolle Wahl, wenn nur die CPU da ist.",
+    label: "SmolLM2 135M (Schnelltest)",
+    note: "Nur zum Schnelltest. Antworten sind oft unbrauchbar, sie echoen oder wiederholen sich.",
     wasmMb: 172,
     gpuMb: 112,
   },
@@ -28,15 +28,15 @@ export const MODELS: ModelOption[] = [
   },
   {
     id: "onnx-community/Qwen2.5-0.5B-Instruct",
-    label: "Qwen2.5 0.5B",
-    note: "Folgt kurzen Anweisungen oft besser. Auf der CPU ein großer Download.",
+    label: "Qwen2.5 0.5B (empfohlen)",
+    note: "Empfohlen: folgt kurzen Anweisungen deutlich besser. Auf der CPU ein großer Download.",
     wasmMb: 750,
     gpuMb: 461,
   },
 ];
 
-export const GPU_DEFAULT_ID = MODELS[1].id;
-export const CPU_DEFAULT_ID = MODELS[0].id;
+export const GPU_DEFAULT_ID = MODELS[2].id;
+export const CPU_DEFAULT_ID = MODELS[2].id;
 
 export type ChatTurn = {
   role: "system" | "user" | "assistant";
