@@ -223,7 +223,36 @@ function hitFromUnknown(value: unknown): Hit | null {
   return { title, url, excerpt, code, language };
 }
 
-export function hitsFromResult(result: McpToolResult): Hit[] {
+function urlKey(url: string | undefined): string | null {
+  if (!url) return null;
+  return url.split("#")[0].replace(/\/+$/, "").toLowerCase();
+}
+
+/** Merges hits that point to the same page, ignoring #anchors. */
+export function mergeHits(hits: Hit[]): Hit[] {
+  const merged: Hit[] = [];
+  const byUrl = new Map<string, Hit>();
+  for (const hit of hits) {
+    const key = urlKey(hit.url);
+    const existing = key ? byUrl.get(key) : undefined;
+    if (!existing) {
+      const copy = { ...hit };
+      merged.push(copy);
+      if (key) byUrl.set(key, copy);
+      continue;
+    }
+    if (hit.excerpt && !existing.excerpt?.includes(hit.excerpt)) {
+      existing.excerpt = existing.excerpt ? `${existing.excerpt}\n\n${hit.excerpt}` : hit.excerpt;
+    }
+    if (!existing.code && hit.code) {
+      existing.code = hit.code;
+      existing.language = existing.language ?? hit.language;
+    }
+  }
+  return merged;
+}
+
+function parseHits(result: McpToolResult): Hit[] {
   const structured = asRecord(result.structuredContent);
   const structuredResults = structured?.results;
   if (Array.isArray(structuredResults)) {
@@ -262,6 +291,10 @@ function looksBroken(text: string, source: string): boolean {
   const own4 = own.slice(0, -3).map((_, i) => own.slice(i, i + 4).join(" "));
   if (own4.length >= 4 && own4.filter((g) => srcGrams.has(g)).length / own4.length > 0.6) return true;
   return false;
+}
+
+export function hitsFromResult(result: McpToolResult): Hit[] {
+  return mergeHits(parseHits(result));
 }
 
 export function presentAnswer(answer: string, question: string, notes = ""): string {

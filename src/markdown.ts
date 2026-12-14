@@ -1,5 +1,9 @@
 // Small, DOM-based Markdown handling for excerpts. Nothing here uses innerHTML.
 
+// Language captions such as "bash" or "C#" that Learn puts above code samples.
+const LABEL =
+  /^(?:bash|sh|shell|powershell|cmd|c#|csharp|cli|azure cli|azurecli|azure powershell|json|yaml|xml|sql|python|javascript|typescript|java|go|php|ruby|rust|c\+\+|cpp|http|dotnet|\.net|terminal|console|text|bicep|arm template)$/i;
+
 const INLINE = /\*\*([^*]+)\*\*|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)|`([^`]+)`/g;
 
 function normalize(text: string): string {
@@ -56,9 +60,12 @@ function appendInline(parent: HTMLElement, text: string): void {
 export function renderExcerpt(box: HTMLElement, raw: string, title: string): void {
   // Cut an unfinished link or code mark at the end of a clipped excerpt.
   let text = raw.replace(/\[[^\]\n]*(?:\]\([^)\n]*)?$/, "");
-  if ((text.match(/`/g) ?? []).length % 2 === 1) text = text.slice(0, text.lastIndexOf("`"));
+  // Fences (three backticks) are handled line by line, so hide them from the count.
+  const masked = text.replace(/```/g, "\u0000\u0000\u0000");
+  if ((masked.match(/`/g) ?? []).length % 2 === 1) text = text.slice(0, masked.lastIndexOf("`"));
   const lines = text.split(/\r?\n/);
   let first = true;
+  let fence: string[] | null = null;
   let paragraph: string[] = [];
   const flush = () => {
     if (paragraph.length === 0) return;
@@ -67,13 +74,38 @@ export function renderExcerpt(box: HTMLElement, raw: string, title: string): voi
     box.append(p);
     paragraph = [];
   };
+  const closeFence = () => {
+    if (fence === null) return;
+    const code = fence.join("\n").replace(/\s+$/, "");
+    fence = null;
+    if (!code) return;
+    const pre = document.createElement("pre");
+    const inner = document.createElement("code");
+    inner.textContent = code;
+    pre.append(inner);
+    box.append(pre);
+  };
   for (const original of lines) {
     const line = original.trim();
+    if (/^`{3}/.test(line)) {
+      if (fence === null) {
+        flush();
+        fence = [];
+        first = false;
+      } else {
+        closeFence();
+      }
+      continue;
+    }
+    if (fence !== null) {
+      fence.push(original);
+      continue;
+    }
+    if (LABEL.test(line)) continue;
     if (!line) {
       flush();
       continue;
     }
-    if (/^`{3}/.test(line)) continue;
     const heading = line.match(/^#{1,6}\s*(.*)$/);
     if (heading) {
       flush();
@@ -110,4 +142,5 @@ export function renderExcerpt(box: HTMLElement, raw: string, title: string): voi
     paragraph.push(line);
   }
   flush();
+  closeFence();
 }

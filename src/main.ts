@@ -47,6 +47,7 @@ const askButton = document.querySelector<HTMLButtonElement>("#ask-button")!;
 const resultPanel = document.querySelector<HTMLElement>("#result-panel")!;
 const statusLine = document.querySelector<HTMLElement>("#status-line")!;
 const routeLine = document.querySelector<HTMLElement>("#route-line")!;
+const summaryBlock = document.querySelector<HTMLElement>("#summary-block")!;
 const answerBox = document.querySelector<HTMLElement>("#answer")!;
 const answerNote = document.querySelector<HTMLElement>("#answer-note")!;
 const hitsBox = document.querySelector<HTMLElement>("#hits")!;
@@ -161,7 +162,6 @@ async function connect(): Promise<void> {
 
 function markCpuOptional(): void {
   if (device === "webgpu") return;
-  loadButton.textContent = "Modell laden (auf der CPU optional)";
   modelHeadNote.textContent =
     "Ohne WebGPU ist das Modell optional: Die Seite zeigt auch so die besten Treffer.";
 }
@@ -314,6 +314,7 @@ async function onAsk(question: string): Promise<void> {
   statusLine.textContent = "Frage wird vorbereitet …";
   routeLine.textContent = "";
   showAnswer(null, "");
+  summaryBlock.hidden = false;
   hitsBox.replaceChildren();
   resultPanel.scrollIntoView({ block: "nearest" });
   try {
@@ -345,8 +346,8 @@ async function onAsk(question: string): Promise<void> {
     renderRoute(outcome.route, onCpu);
     renderHits(model || !onCpu ? outcome.hits : outcome.hits.slice(0, 3));
     if (!model && onCpu) {
-      statusLine.textContent = "Treffer da. Hier die besten Treffer von Microsoft Learn.";
-      showAnswer(null, `${WEBGPU_HINT}. Ohne WebGPU zeigen wir nur Titel, Link und Auszug.`);
+      statusLine.textContent = `Treffer da. ${WEBGPU_HINT}, hier stehen die besten Treffer von Microsoft Learn.`;
+      summaryBlock.hidden = true;
     } else if (!model) {
       statusLine.textContent = "Treffer da. Für eine Antwort zuerst ein Modell laden.";
       showAnswer(null, "Ohne geladenes Modell zeigen wir nur die Microsoft-Learn-Treffer.");
