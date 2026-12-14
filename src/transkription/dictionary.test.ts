@@ -2,7 +2,7 @@ import { applyDictionary, learnFromEdit, upsertRule, buildPrompt, emptyDict, par
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
-const d = parseDict(readFileSync(new URL("../woerterbuch-start.json", import.meta.url), "utf8"));
+const d = parseDict(readFileSync(new URL("../../public/transkription/woerterbuch-start.json", import.meta.url), "utf8"));
 console.log("Starter-Einträge:", d.entries.length);
 
 // 1. Lernen aus Korrektur

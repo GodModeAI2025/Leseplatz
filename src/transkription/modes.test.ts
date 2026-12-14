@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { chunkText, buildSystem, runMode, mergeSections, type ModesFile } from "./modes.ts";
 import { parseDict, importWordList, applyDictionary, emptyDict } from "./dictionary.ts";
 
-const cfg: ModesFile = JSON.parse(readFileSync(new URL("../modes.json", import.meta.url), "utf8"));
-const dict = parseDict(readFileSync(new URL("../woerterbuch-start.json", import.meta.url), "utf8"));
+const cfg: ModesFile = JSON.parse(readFileSync(new URL("../../public/transkription/modes.json", import.meta.url), "utf8"));
+const dict = parseDict(readFileSync(new URL("../../public/transkription/woerterbuch-start.json", import.meta.url), "utf8"));
 
 // Chunker: lange Texte ohne Satzzeichen bleiben <= 1500
 const long = "wort ".repeat(2000);

@@ -59,6 +59,22 @@ Die Action `.github/workflows/deploy.yml` baut bei jedem Push auf `main` mit `VI
 
 Heißt das Repository anders, in der Workflow-Datei `VITE_BASE` auf `/<repository>/` setzen.
 
+## Transkription (Unterseite)
+
+Unter `/Leseplatz/transkription/` liegt eine Spracherkennung, die komplett im Browser läuft (Whisper über transformers.js). Sie ist ein zweiter Einstiegspunkt im selben Vite-Build (`build.rollupOptions.input`), kein eigenes Repository.
+
+- Code: `src/transkription/` (`main.ts`, `asr.worker.ts`, `llm.worker.ts`, `dictionary.ts`, `modes.ts`, `style.css` und Hilfsmodule). Seite: `transkription/index.html`.
+- Daten: `public/transkription/woerterbuch-start.json` (65 Starteinträge) und `modes.json` (Schreibstile). Sie werden über `import.meta.env.BASE_URL` geladen.
+- Spracherkennung: Whisper small (WebGPU) oder Whisper base q8 (WASM, ein Thread). Datei (wav, mp3, m4a, mp4) oder Mikrofon, 16 kHz Mono, Fenster von 30 Sekunden, Sprache Deutsch oder English.
+- Lernendes Wörterbuch in IndexedDB: Wort anklicken, korrigieren, "Immer" oder "Nur hier". Export und Import als JSON.
+- Export: TXT, SRT, VTT, JSON, Markdown.
+- Schreibstile aus `modes.json` laufen nur mit WebGPU (Qwen2.5 1.5B). Ohne WebGPU gibt es nur "Original".
+- Live-Modus: Sprechpausen schneiden Abschnitte, jeder Abschnitt wird einzeln erkannt.
+- Bauanleitung und Hintergrund: `docs/transkription/ANLEITUNG.md`.
+- Tests: `npm test` (Wörterbuch und Schreibstile).
+
+Nicht enthalten: automatische Spracherkennung, Whisper-Startprompt, Sitzungen in IndexedDB. Whisper und Qwen konnten in der Entwicklungsumgebung nicht geladen werden (Hugging Face war gesperrt). Seitenaufbau, Wörterbuch und Worker-Start sind getestet, die Erkennungsqualität und die WebGPU-Pfade nicht.
+
 ## CORS
 
 Geprüft am 13. Dezember 2026 gegen `https://learn.microsoft.com/api/mcp`:

@@ -5,16 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "node scripts/transkription.mjs && tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "docs": "node scripts/transkription.mjs"
+    "test": "node --test src/transkription/*.test.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@modelcontextprotocol/sdk": "^1.32.2"
   },
   "devDependencies": {
-    "marked": "^18.4.1",
     "playwright-core": "^1.57.0",
     "typescript": "^5.9.3",
     "vite": "^6.4.1"

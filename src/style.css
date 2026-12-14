@@ -446,3 +446,8 @@ a:focus-visible {
 .doc table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 12px 0; font-size: 0.9rem; }
 .doc th, .doc td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
 .doc th { background: var(--sage); }
+
+.topnav { max-width: 1120px; margin: 0 auto; padding: 14px 22px 0; display: flex; gap: 16px; font-size: 0.9rem; }
+.topnav a { color: #d7c4ae; text-decoration: none; padding-bottom: 2px; }
+.topnav a[aria-current="page"], .topnav a:hover { color: #fff; border-bottom: 2px solid var(--copper); }
+
