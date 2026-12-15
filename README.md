@@ -125,3 +125,7 @@ WebGPU wird über `navigator.gpu.requestAdapter()` geprüft. Fehlt es, steht das
 - 135M und 360M sind kleine Modelle. Die Antwort kann danebenliegen, auf Englisch bleiben oder die Notizen nachsprechen. Die Trefferliste ist die Quelle. Qwen 0.5B und 1.5B folgen Anweisungen deutlich besser.
 - Die Auszüge für das Modell sind gekürzt, damit der Kontext klein bleibt. In der Liste steht mehr Text.
 - Der erste Aufruf braucht Netz zu Hugging Face (Modell, ONNX-Runtime) und zu Microsoft Learn.
+
+## Lizenz
+
+Privates Forschungs- und Schulungsprojekt. Für den eigenen Quellcode gilt die [MIT-Lizenz](LICENSE). Modelle und externe Dokumentation behalten ihre jeweiligen Lizenzen.
